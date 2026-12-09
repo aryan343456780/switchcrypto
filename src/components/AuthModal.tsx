@@ -95,7 +95,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               {tab === 'signin' ? 'Welcome back' : 'Create SwitchCrypto Account'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Secure Firebase login • Track your orders & live chats
+              Secure account login • Track your orders & live chats
             </p>
           </div>
           <button
@@ -212,7 +212,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-          Protected by Firebase Authentication
+          Protected by 256-bit TLS & Encrypted Session Security
         </div>
       </div>
     </div>

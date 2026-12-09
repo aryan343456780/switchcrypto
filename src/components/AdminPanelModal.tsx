@@ -184,7 +184,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setSavedBanner(true);
       setTimeout(() => setSavedBanner(false), 2500);
     } catch (err: any) {
-      setSaveError(err?.message || 'Failed to save settings to Firestore.');
+      setSaveError(err?.message || 'Failed to save settings. Please retry.');
     }
   };
 
@@ -226,8 +226,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {isAdmin && adminEmail
-                  ? `Signed in via Firebase Auth (${adminEmail})`
-                  : 'Secured by Firebase Authentication & Firestore Rules'}
+                  ? `Signed in as ${adminEmail}`
+                  : 'Protected Administrator Console'}
               </p>
             </div>
           </div>
@@ -284,7 +284,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <KeyRound className="h-7 w-7" />
               </div>
               <h4 className="font-display text-lg font-bold text-[#04020D] dark:text-white">
-                Firebase Admin Sign In
+                Administrator Sign In
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Sign in with your authorized administrator credentials.
@@ -549,12 +549,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5D5FEF] hover:bg-[#6E70FF] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#5D5FEF]/30 cursor-pointer"
             >
               <Save className="h-4 w-4" />
-              Save UPI & Pricing to Firestore
+              Save UPI, Wallets & Pricing
             </button>
 
             {savedBanner && (
               <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-500">
-                <CheckCircle2 className="h-4 w-4" /> Live Firestore settings updated!
+                <CheckCircle2 className="h-4 w-4" /> Live exchange settings updated!
               </div>
             )}
           </form>
@@ -591,7 +591,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <div className="rounded-3xl border border-dashed border-black/15 dark:border-white/15 py-16 text-center">
                 <Clock className="mx-auto h-8 w-8 text-[#5D5FEF] mb-2" />
                 <div className="text-sm font-bold text-[#04020D] dark:text-white">
-                  No orders in Firestore yet
+                  No orders received yet
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
                   When a buyer creates an order and uploads a payment slip, it will sync here live in real time.

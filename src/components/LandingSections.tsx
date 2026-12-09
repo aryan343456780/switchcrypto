@@ -395,7 +395,7 @@ const LEGAL_DOCUMENTS: LegalDoc[] = [
       },
       {
         heading: '2. Security & Access Control',
-        body: 'Order records and uploaded proofs are stored securely in encrypted Cloud Firestore with strict role-based security rules so each buyer can access only their own order history and Seller Desk chat.',
+        body: 'Order records and uploaded proofs are stored securely in encrypted cloud storage with strict role-based security rules so each buyer can access only their own order history and Seller Desk chat.',
       },
       {
         heading: '3. Data Retention & User Requests',
