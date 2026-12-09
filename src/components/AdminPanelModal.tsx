@@ -15,7 +15,13 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { OrderRecord, OrderStatus, P2PSettings } from '../data/currencies';
+import {
+  DEFAULT_USDT_TIERS,
+  USDT_TIER_BANDS,
+  type OrderRecord,
+  type OrderStatus,
+  type P2PSettings,
+} from '../data/currencies';
 import { compressImageFile } from '../utils/imageUtils';
 import { OrderChatBox } from './OrderChatBox';
 
@@ -437,43 +443,60 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  USDT Price &lt; ₹2 Lakh (INR)
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Tiered USDT UPI Rates (INR) &amp; Card (-1%)
                 </label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  value={formSettings.rateBelow2L}
-                  onChange={(e) =>
-                    setFormSettings((s) => ({
-                      ...s,
-                      rateBelow2L: parseFloat(e.target.value) || 105,
-                    }))
-                  }
-                  className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.03] px-4 py-3 font-mono-num text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
-                />
+                <span className="text-[11px] font-medium text-emerald-500">
+                  Card auto = UPI − 1%
+                </span>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  USDT Price ≥ ₹2 Lakh (INR)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  value={formSettings.rateAbove2L}
-                  onChange={(e) =>
-                    setFormSettings((s) => ({
-                      ...s,
-                      rateAbove2L: parseFloat(e.target.value) || 95,
-                    }))
-                  }
-                  className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.03] px-4 py-3 font-mono-num text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {[...USDT_TIER_BANDS].reverse().map((band) => {
+                  const tiers = {
+                    ...DEFAULT_USDT_TIERS,
+                    ...(formSettings.usdtTiers || {}),
+                  };
+                  const upiVal = tiers[band.key];
+                  const cardVal = (upiVal * 0.99).toFixed(2);
+                  return (
+                    <div
+                      key={band.key}
+                      className="rounded-2xl border border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02] p-3"
+                    >
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                        {band.label}
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        required
+                        value={upiVal}
+                        onChange={(e) => {
+                          const nextVal =
+                            parseFloat(e.target.value) || DEFAULT_USDT_TIERS[band.key];
+                          setFormSettings((s) => ({
+                            ...s,
+                            rateBelow2L:
+                              band.key === 'tier1kTo10k' ? nextVal : s.rateBelow2L,
+                            rateAbove2L:
+                              band.key === 'tierAbove200k' ? nextVal : s.rateAbove2L,
+                            usdtTiers: {
+                              ...DEFAULT_USDT_TIERS,
+                              ...(s.usdtTiers || {}),
+                              [band.key]: nextVal,
+                            },
+                          }));
+                        }}
+                        className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 font-mono-num text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                      />
+                      <div className="mt-1.5 text-[10px] font-mono-num text-slate-500 dark:text-slate-400">
+                        Card (-1%): <span className="font-semibold text-slate-700 dark:text-slate-200">₹{cardVal}</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

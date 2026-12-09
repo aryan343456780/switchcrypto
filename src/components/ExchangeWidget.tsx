@@ -13,10 +13,14 @@ import {
 } from 'lucide-react';
 import {
   type CryptoAsset,
+  DEFAULT_USDT_TIERS,
   FIAT_CURRENCIES,
   type FiatCurrency,
   PAYMENT_METHODS,
   type PaymentMethod,
+  USDT_TIER_BANDS,
+  type UsdtRateTiers,
+  resolveUsdtInrRate,
 } from '../data/currencies';
 import { CurrencyIcon } from './CurrencyIcon';
 import type { ExchangeMode } from './Navbar';
@@ -44,8 +48,7 @@ interface ExchangeWidgetProps {
   onModeChange: (mode: ExchangeMode) => void;
   assets: CryptoAsset[];
   fiatRates?: Record<string, number>;
-  rateBelow2L?: number;
-  rateAbove2L?: number;
+  usdtTiers?: UsdtRateTiers;
   isLoggedIn?: boolean;
   selectedCryptoSymbol: string;
   onSelectCryptoSymbol: (sym: string) => void;
@@ -57,8 +60,7 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
   onModeChange,
   assets,
   fiatRates,
-  rateBelow2L = 105,
-  rateAbove2L = 95,
+  usdtTiers,
   isLoggedIn = false,
   selectedCryptoSymbol,
   onSelectCryptoSymbol,
@@ -138,33 +140,50 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
   // Core pricing engine
   const effectiveFiatRate = fiatRates?.[fiat.code] ?? fiat.rateFromUsd;
   const inrRate = fiatRates?.INR ?? 92.5;
+  const effectiveTiers = useMemo<UsdtRateTiers>(
+    () => ({
+      ...DEFAULT_USDT_TIERS,
+      ...(usdtTiers || {}),
+    }),
+    [usdtTiers]
+  );
 
   const calculation = useMemo(() => {
     const serviceFeePct = mode === 'swap' ? 0.85 : activePayment.feePercent;
     const netFeeUsd = mode === 'sell' ? 0.5 : receiveCrypto.networkFeeUsd;
 
     if (mode === 'buy') {
+      const isUsdtTiered =
+        mainCrypto.symbol === 'USDT' &&
+        (activePayment.id === 'upi' || activePayment.id === 'card');
       const isUsdtUpi = mainCrypto.symbol === 'USDT' && activePayment.id === 'upi';
-      const realUsdtInr = rateBelow2L;
-      const realFiatPricePerCoin = isUsdtUpi
-        ? fiat.code === 'INR'
-          ? realUsdtInr
-          : realUsdtInr * (effectiveFiatRate / inrRate)
-        : mainCrypto.priceUsd * effectiveFiatRate;
-      const netFeeFiat = netFeeUsd * effectiveFiatRate;
-      const bulkRateInFiat =
+      const toFiatRate = (inrUnitRate: number) =>
         fiat.code === 'INR'
-          ? rateAbove2L
-          : rateAbove2L * (effectiveFiatRate / inrRate);
+          ? inrUnitRate
+          : inrUnitRate * (effectiveFiatRate / inrRate);
+      const netFeeFiat = netFeeUsd * effectiveFiatRate;
+      const formatRateLabel = (pricePerCoin: number) =>
+        `1 ${mainCrypto.symbol} ≈ ${fiat.symbol}${pricePerCoin.toLocaleString(
+          undefined,
+          {
+            minimumFractionDigits: isUsdtTiered && pricePerCoin >= 10 ? 2 : 0,
+            maximumFractionDigits: pricePerCoin < 10 ? 4 : 2,
+          }
+        )}`;
 
       if (!isEditingTo) {
         const spend = Math.max(0, parseFloat(fromInput) || 0);
         const spendInInr =
           fiat.code === 'INR' ? spend : (spend / effectiveFiatRate) * inrRate;
-        const isUsdtUpiBulk = isUsdtUpi && spendInInr >= 200000;
-        const fiatPricePerCoin = isUsdtUpiBulk
-          ? bulkRateInFiat
-          : realFiatPricePerCoin;
+        const tieredInrRate = resolveUsdtInrRate(
+          spendInInr,
+          activePayment.id,
+          effectiveTiers
+        );
+        const isUsdtUpiBulk = isUsdtTiered && spendInInr >= 200000;
+        const fiatPricePerCoin = isUsdtTiered
+          ? toFiatRate(tieredInrRate)
+          : mainCrypto.priceUsd * effectiveFiatRate;
 
         const serviceFeeFiat = spend * (serviceFeePct / 100);
         const netSpendFiat = Math.max(0, spend - serviceFeeFiat - netFeeFiat);
@@ -177,24 +196,40 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
           unitRate: fiatPricePerCoin,
           isUsdtUpi,
           isUsdtUpiBulk,
-          realUsdtInr,
-          rateLabel: `1 ${mainCrypto.symbol} ≈ ${fiat.symbol}${fiatPricePerCoin.toLocaleString(
-            undefined,
-            { maximumFractionDigits: fiatPricePerCoin < 10 ? 4 : 2 }
-          )}`,
+          realUsdtInr: tieredInrRate,
+          rateLabel: formatRateLabel(fiatPricePerCoin),
         };
       } else {
         const want = Math.max(0, parseFloat(toInput) || 0);
-        const realRawFiat = want * realFiatPricePerCoin;
-        const realSpend = (realRawFiat + netFeeFiat) / (1 - serviceFeePct / 100);
-        const realSpendInInr =
-          fiat.code === 'INR'
-            ? realSpend
-            : (realSpend / effectiveFiatRate) * inrRate;
-        const isUsdtUpiBulk = isUsdtUpi && realSpendInInr >= 200000;
-        const fiatPricePerCoin = isUsdtUpiBulk
-          ? bulkRateInFiat
-          : realFiatPricePerCoin;
+        let tieredInrRate = resolveUsdtInrRate(0, activePayment.id, effectiveTiers);
+        let matchedSpendInInr = 0;
+
+        if (isUsdtTiered) {
+          for (const band of USDT_TIER_BANDS) {
+            const candidateInrRate = resolveUsdtInrRate(
+              band.minInr,
+              activePayment.id,
+              effectiveTiers
+            );
+            const candidateFiatRate = toFiatRate(candidateInrRate);
+            const candidateSpend =
+              (want * candidateFiatRate + netFeeFiat) / (1 - serviceFeePct / 100);
+            const candidateSpendInInr =
+              fiat.code === 'INR'
+                ? candidateSpend
+                : (candidateSpend / effectiveFiatRate) * inrRate;
+            if (candidateSpendInInr >= band.minInr) {
+              tieredInrRate = candidateInrRate;
+              matchedSpendInInr = candidateSpendInInr;
+              break;
+            }
+          }
+        }
+
+        const isUsdtUpiBulk = isUsdtTiered && matchedSpendInInr >= 200000;
+        const fiatPricePerCoin = isUsdtTiered
+          ? toFiatRate(tieredInrRate)
+          : mainCrypto.priceUsd * effectiveFiatRate;
 
         const rawFiat = want * fiatPricePerCoin;
         const spend = (rawFiat + netFeeFiat) / (1 - serviceFeePct / 100);
@@ -207,11 +242,8 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
           unitRate: fiatPricePerCoin,
           isUsdtUpi,
           isUsdtUpiBulk,
-          realUsdtInr,
-          rateLabel: `1 ${mainCrypto.symbol} ≈ ${fiat.symbol}${fiatPricePerCoin.toLocaleString(
-            undefined,
-            { maximumFractionDigits: fiatPricePerCoin < 10 ? 4 : 2 }
-          )}`,
+          realUsdtInr: tieredInrRate,
+          rateLabel: formatRateLabel(fiatPricePerCoin),
         };
       }
     }
@@ -306,8 +338,7 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
     fiat,
     effectiveFiatRate,
     inrRate,
-    rateBelow2L,
-    rateAbove2L,
+    effectiveTiers,
     mainCrypto,
     swapFromAsset,
     swapToAsset,
