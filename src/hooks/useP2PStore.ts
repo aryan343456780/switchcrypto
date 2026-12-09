@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendPasswordResetEmail,
-  signInAnonymously,
   signInWithEmailAndPassword,
   signOut,
   type User,
@@ -11,6 +11,7 @@ import {
   arrayUnion,
   collection,
   doc,
+  getDoc,
   onSnapshot,
   query,
   setDoc,
@@ -36,7 +37,7 @@ const DEFAULT_SETTINGS: P2PSettings = {
   btcDepositAddress: 'bc1qvdfe2dzvrkxeyxy8cjgrt9wlt47tzlwglcxr08',
 };
 
-function isAdminUser(user: User | null): boolean {
+function hasPasswordProvider(user: User | null): boolean {
   if (!user) return false;
   return user.providerData.some((p) => p.providerId === 'password');
 }
@@ -45,22 +46,25 @@ export function useP2PStore() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [settings, setSettings] = useState<P2PSettings>(DEFAULT_SETTINGS);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
 
-  const isAdmin = isAdminUser(authUser);
+  const isLoggedIn = hasPasswordProvider(authUser);
 
-  // 1. Firebase Auth listener + anonymous buyer session
+  // 1. Firebase Auth listener + server-verified Admin check via p2p_admin rule
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        try {
-          await signInAnonymously(auth);
-        } catch {
-          setAuthLoading(false);
-        }
-        return;
-      }
       setAuthUser(user);
+      if (hasPasswordProvider(user)) {
+        try {
+          await getDoc(doc(db, 'p2p_admin', 'access'));
+          setIsAdmin(true);
+        } catch {
+          setIsAdmin(false);
+        }
+      } else {
+        setIsAdmin(false);
+      }
       setAuthLoading(false);
     });
     return () => unsub();
@@ -85,7 +89,7 @@ export function useP2PStore() {
 
   // 3. Real-time Firestore listener for P2P Orders (Admin sees all; Buyer sees own orders)
   useEffect(() => {
-    if (!authUser) {
+    if (!authUser || !hasPasswordProvider(authUser)) {
       setOrders([]);
       return;
     }
@@ -110,29 +114,23 @@ export function useP2PStore() {
     return () => unsub();
   }, [authUser?.uid, isAdmin]);
 
-  const createOrder = useCallback(
-    async (order: OrderRecord): Promise<OrderRecord> => {
-      let uid = auth.currentUser?.uid;
-      if (!uid) {
-        const cred = await signInAnonymously(auth);
-        uid = cred.user.uid;
-      }
+  const createOrder = useCallback(async (order: OrderRecord): Promise<OrderRecord> => {
+    const current = auth.currentUser;
+    if (!current || !hasPasswordProvider(current)) {
+      throw new Error('Please sign in or create an account to place an order.');
+    }
 
-      const payload: OrderRecord = {
-        ...order,
-        buyerUid: uid,
-        createdAtMs: Date.now(),
-        txHash: order.txHash || '',
-      };
+    const payload: OrderRecord = {
+      ...order,
+      buyerUid: current.uid,
+      createdAtMs: Date.now(),
+      txHash: order.txHash || '',
+    };
 
-      // Omit undefined optional properties for Firestore compatibility
-      const cleanPayload = JSON.parse(JSON.stringify(payload)) as OrderRecord;
-
-      await setDoc(doc(db, 'p2p_orders', cleanPayload.id), cleanPayload);
-      return cleanPayload;
-    },
-    []
-  );
+    const cleanPayload = JSON.parse(JSON.stringify(payload)) as OrderRecord;
+    await setDoc(doc(db, 'p2p_orders', cleanPayload.id), cleanPayload);
+    return cleanPayload;
+  }, []);
 
   const uploadProof = useCallback(
     async (orderId: string, proofImage: string, utrNumber: string) => {
@@ -233,32 +231,38 @@ export function useP2PStore() {
     setSettings(clean);
   }, []);
 
-  const adminSignIn = useCallback(async (email: string, password: string) => {
+  const userSignIn = useCallback(async (email: string, password: string) => {
     await signInWithEmailAndPassword(auth, email.trim(), password);
   }, []);
 
-  const adminResetPassword = useCallback(async (email: string) => {
+  const userSignUp = useCallback(async (email: string, password: string) => {
+    await createUserWithEmailAndPassword(auth, email.trim(), password);
+  }, []);
+
+  const userResetPassword = useCallback(async (email: string) => {
     await sendPasswordResetEmail(auth, email.trim());
   }, []);
 
-  const adminSignOut = useCallback(async () => {
+  const userSignOut = useCallback(async () => {
     await signOut(auth);
-    await signInAnonymously(auth);
   }, []);
 
   return {
     orders,
     settings,
     isAdmin,
+    isLoggedIn,
     authLoading,
+    userEmail: isLoggedIn ? authUser?.email || null : null,
     adminEmail: isAdmin ? authUser?.email || null : null,
     createOrder,
     uploadProof,
     sendChatMessage,
     updateOrderStatus,
     updateSettings,
-    adminSignIn,
-    adminResetPassword,
-    adminSignOut,
+    userSignIn,
+    userSignUp,
+    userResetPassword,
+    userSignOut,
   };
 }
