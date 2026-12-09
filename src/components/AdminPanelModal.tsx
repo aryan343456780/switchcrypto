@@ -427,6 +427,27 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               />
             </div>
 
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                BNB Smart Chain (BEP-20 / EVM) Deposit Address
+              </label>
+              <input
+                type="text"
+                required
+                value={
+                  formSettings.evmDepositAddress ??
+                  '0x4AcAde2d2ceEa36eE0F4588DF15F2C9da316A258'
+                }
+                onChange={(e) =>
+                  setFormSettings((s) => ({
+                    ...s,
+                    evmDepositAddress: e.target.value,
+                  }))
+                }
+                className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.03] px-4 py-3 font-mono-num text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+              />
+            </div>
+
             {saveError && (
               <p className="text-xs font-semibold text-rose-500">{saveError}</p>
             )}

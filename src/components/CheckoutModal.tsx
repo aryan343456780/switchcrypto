@@ -63,12 +63,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const trc20Address =
     settings.trc20DepositAddress || 'TKMPRXVwLLESwAm1z4BSzha1V98AkzkNoK';
+  const evmAddress =
+    settings.evmDepositAddress || '0x4AcAde2d2ceEa36eE0F4588DF15F2C9da316A258';
 
   const getDepositAddress = (order: OrderRecord) => {
     const cur = order.fromCurrency.toUpperCase();
     if (cur === 'USDT' || cur === 'TRX') return trc20Address;
     if (cur === 'BTC') return 'bc1qswitchcrypto9deposit8x4m2k9a0v7u3p5';
-    return '0x71C7SwitchCryptoDeposit98defB751B7401B5f6d';
+    return evmAddress;
   };
 
   // Generate scannable QR for UPI (buy) or Crypto Deposit Address (sell/swap)
@@ -96,6 +98,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     settings.upiId,
     settings.merchantName,
     trc20Address,
+    evmAddress,
   ]);
 
   if (!isOpen) return null;
@@ -545,6 +548,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                             {activeOrder.fromCurrency === 'USDT' ||
                             activeOrder.fromCurrency === 'TRX'
                               ? 'TRC-20 (TRON) Deposit Address'
+                              : activeOrder.fromCurrency === 'BNB'
+                              ? 'BNB Smart Chain (BEP-20) Deposit Address'
                               : `${activeOrder.fromCurrency} Deposit Address`}
                           </div>
                           <div className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-black/30 px-2.5 py-1.5 border border-black/8 dark:border-white/10 mt-1">
