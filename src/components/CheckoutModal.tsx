@@ -76,30 +76,37 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return evmAddress;
   };
 
-  // Generate scannable QR for UPI (buy) or Crypto Deposit Address (sell/swap)
+  const hasCustomUploadedQr = Boolean(
+    settings.upiQrImage && settings.upiQrImage !== '/upi-qr.jpg'
+  );
+
+  const upiPayUri =
+    activeOrder?.mode === 'buy'
+      ? `upi://pay?pa=${encodeURIComponent(settings.upiId.trim()).replace(
+          /%40/g,
+          '@'
+        )}&pn=${encodeURIComponent(settings.merchantName)}&am=${activeOrder.fromAmount.toFixed(
+          2
+        )}&cu=${activeOrder.fromCurrency}&tn=${encodeURIComponent(
+          `Order ${activeOrder.id}`
+        )}`
+      : '';
+
+  // Generate scannable QR for UPI (buy, with exact order amount) or Crypto Deposit Address (sell/swap)
   useEffect(() => {
     if (!activeOrder) return;
     const qrPayload =
       activeOrder.mode === 'buy'
-        ? `upi://pay?pa=${encodeURIComponent(
-            settings.upiId
-          )}&pn=${encodeURIComponent(settings.merchantName)}&am=${
-            activeOrder.fromAmount
-          }&cu=${activeOrder.fromCurrency}&tn=${encodeURIComponent(
-            `Order ${activeOrder.id}`
-          )}`
+        ? upiPayUri
         : getDepositAddress(activeOrder);
 
-    QRCode.toDataURL(qrPayload, { width: 220, margin: 1 })
+    QRCode.toDataURL(qrPayload, { width: 240, margin: 1 })
       .then(setQrDataUrl)
       .catch(() => setQrDataUrl(''));
   }, [
     activeOrder?.id,
     activeOrder?.mode,
-    activeOrder?.fromAmount,
-    activeOrder?.fromCurrency,
-    settings.upiId,
-    settings.merchantName,
+    upiPayUri,
     trc20Address,
     evmAddress,
     btcAddress,
@@ -496,12 +503,20 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                   {activeOrder.mode === 'buy' ? (
                     <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl bg-[#F7F8FC] dark:bg-white/[0.03] p-3 border border-black/5 dark:border-white/8">
-                      {settings.upiQrImage || qrDataUrl ? (
+                      {(hasCustomUploadedQr ? settings.upiQrImage : qrDataUrl) ? (
                         <img
-                          src={settings.upiQrImage || qrDataUrl}
+                          src={
+                            (hasCustomUploadedQr
+                              ? settings.upiQrImage
+                              : qrDataUrl)!
+                          }
                           alt="UPI Payment QR"
                           onClick={() =>
-                            setLightboxSrc((settings.upiQrImage || qrDataUrl)!)
+                            setLightboxSrc(
+                              (hasCustomUploadedQr
+                                ? settings.upiQrImage
+                                : qrDataUrl)!
+                            )
                           }
                           title="Click to zoom QR"
                           className="h-28 w-28 rounded-xl bg-white p-1.5 object-contain shrink-0 cursor-pointer"
@@ -537,9 +552,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                             </button>
                           </div>
                         </div>
-                        <p className="text-[11px] text-slate-500">
-                          Scan via GPay, PhonePe, Paytm, or BHIM and pay exact amount.
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                          <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                            {hasCustomUploadedQr
+                              ? `Pay exact ${activeOrder.fromAmount} ${activeOrder.fromCurrency}`
+                              : `QR auto-fills ${activeOrder.fromAmount} ${activeOrder.fromCurrency}`}
+                          </span>
+                          {!hasCustomUploadedQr && upiPayUri && (
+                            <a
+                              href={upiPayUri}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#5D5FEF] hover:bg-[#6E70FF] px-2.5 py-1 text-[11px] font-bold text-white transition-colors"
+                            >
+                              Pay via UPI App
+                            </a>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ) : (
