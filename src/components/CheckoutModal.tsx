@@ -61,20 +61,42 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   }, [draft, activeOrder]);
 
-  // Generate scannable UPI QR when an order is active
+  const trc20Address =
+    settings.trc20DepositAddress || 'TKMPRXVwLLESwAm1z4BSzha1V98AkzkNoK';
+
+  const getDepositAddress = (order: OrderRecord) => {
+    const cur = order.fromCurrency.toUpperCase();
+    if (cur === 'USDT' || cur === 'TRX') return trc20Address;
+    if (cur === 'BTC') return 'bc1qswitchcrypto9deposit8x4m2k9a0v7u3p5';
+    return '0x71C7SwitchCryptoDeposit98defB751B7401B5f6d';
+  };
+
+  // Generate scannable QR for UPI (buy) or Crypto Deposit Address (sell/swap)
   useEffect(() => {
     if (!activeOrder) return;
-    const upiUri = `upi://pay?pa=${encodeURIComponent(
-      settings.upiId
-    )}&pn=${encodeURIComponent(settings.merchantName)}&am=${
-      activeOrder.fromAmount
-    }&cu=${activeOrder.fromCurrency}&tn=${encodeURIComponent(
-      `Order ${activeOrder.id}`
-    )}`;
-    QRCode.toDataURL(upiUri, { width: 220, margin: 1 })
+    const qrPayload =
+      activeOrder.mode === 'buy'
+        ? `upi://pay?pa=${encodeURIComponent(
+            settings.upiId
+          )}&pn=${encodeURIComponent(settings.merchantName)}&am=${
+            activeOrder.fromAmount
+          }&cu=${activeOrder.fromCurrency}&tn=${encodeURIComponent(
+            `Order ${activeOrder.id}`
+          )}`
+        : getDepositAddress(activeOrder);
+
+    QRCode.toDataURL(qrPayload, { width: 220, margin: 1 })
       .then(setQrDataUrl)
       .catch(() => setQrDataUrl(''));
-  }, [activeOrder?.id, activeOrder?.fromAmount, settings.upiId, settings.merchantName]);
+  }, [
+    activeOrder?.id,
+    activeOrder?.mode,
+    activeOrder?.fromAmount,
+    activeOrder?.fromCurrency,
+    settings.upiId,
+    settings.merchantName,
+    trc20Address,
+  ]);
 
   if (!isOpen) return null;
 
@@ -297,10 +319,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   };
 
-  const depositAddress =
-    activeOrder.fromCurrency === 'BTC'
-      ? 'bc1qswitchcrypto9deposit8x4m2k9a0v7u3p5'
-      : '0x71C7SwitchCryptoDeposit98defB751B7401B5f6d';
+  const depositAddress = getDepositAddress(activeOrder);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
@@ -508,17 +527,51 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-xl bg-[#F7F8FC] dark:bg-white/[0.03] p-3 flex items-center justify-between gap-2">
-                      <span className="truncate font-mono-num text-xs text-[#04020D] dark:text-white">
-                        Deposit: {depositAddress}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('dep', depositAddress)}
-                        className="shrink-0 text-xs font-bold text-[#5D5FEF] cursor-pointer"
-                      >
-                        {copiedKey === 'dep' ? 'Copied' : 'Copy'}
-                      </button>
+                    <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl bg-[#F7F8FC] dark:bg-white/[0.03] p-3 border border-black/5 dark:border-white/8">
+                      {qrDataUrl ? (
+                        <img
+                          src={qrDataUrl}
+                          alt="Crypto Deposit QR"
+                          className="h-28 w-28 rounded-xl bg-white p-1.5 shrink-0"
+                        />
+                      ) : (
+                        <div className="h-28 w-28 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+                          <QrCode className="h-12 w-12 text-[#5D5FEF]" />
+                        </div>
+                      )}
+                      <div className="w-full space-y-2 text-xs min-w-0">
+                        <div>
+                          <div className="text-[11px] text-slate-500">
+                            {activeOrder.fromCurrency === 'USDT' ||
+                            activeOrder.fromCurrency === 'TRX'
+                              ? 'TRC-20 (TRON) Deposit Address'
+                              : `${activeOrder.fromCurrency} Deposit Address`}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-black/30 px-2.5 py-1.5 border border-black/8 dark:border-white/10 mt-1">
+                            <span className="truncate font-mono-num font-semibold text-[#04020D] dark:text-white">
+                              {depositAddress}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => copyText('dep', depositAddress)}
+                              className="shrink-0 text-[#5D5FEF] dark:text-[#C5B5FF] font-bold cursor-pointer"
+                            >
+                              {copiedKey === 'dep' ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Scan QR or copy address to send exact{' '}
+                          <strong className="text-[#04020D] dark:text-white">
+                            {activeOrder.fromAmount} {activeOrder.fromCurrency}
+                          </strong>
+                          , then upload transfer screenshot below.
+                        </p>
+                      </div>
                     </div>
                   )}
                 </div>

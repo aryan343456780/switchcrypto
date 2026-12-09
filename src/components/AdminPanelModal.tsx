@@ -406,6 +406,27 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
             </div>
 
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                TRC-20 (TRON / USDT) Deposit Address (Sell / Swap)
+              </label>
+              <input
+                type="text"
+                required
+                value={
+                  formSettings.trc20DepositAddress ??
+                  'TKMPRXVwLLESwAm1z4BSzha1V98AkzkNoK'
+                }
+                onChange={(e) =>
+                  setFormSettings((s) => ({
+                    ...s,
+                    trc20DepositAddress: e.target.value,
+                  }))
+                }
+                className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.03] px-4 py-3 font-mono-num text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+              />
+            </div>
+
             {saveError && (
               <p className="text-xs font-semibold text-rose-500">{saveError}</p>
             )}
