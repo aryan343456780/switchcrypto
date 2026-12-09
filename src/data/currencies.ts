@@ -57,6 +57,7 @@ export interface P2PSettings {
   rateAbove2L: number;
   trc20DepositAddress?: string;
   evmDepositAddress?: string;
+  btcDepositAddress?: string;
 }
 
 export interface OrderRecord {
