@@ -1,0 +1,259 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInAnonymously,
+  signInWithEmailAndPassword,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  arrayUnion,
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import type {
+  ChatMessage,
+  OrderRecord,
+  OrderStatus,
+  P2PSettings,
+} from '../data/currencies';
+import { auth, db } from '../lib/firebase';
+
+const DEFAULT_SETTINGS: P2PSettings = {
+  upiId: 'switchcrypto@okaxis',
+  merchantName: 'SwitchCrypto P2P Desk',
+  rateBelow2L: 105,
+  rateAbove2L: 95,
+};
+
+function isAdminUser(user: User | null): boolean {
+  if (!user) return false;
+  return user.providerData.some((p) => p.providerId === 'password');
+}
+
+export function useP2PStore() {
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [settings, setSettings] = useState<P2PSettings>(DEFAULT_SETTINGS);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  const isAdmin = isAdminUser(authUser);
+
+  // 1. Firebase Auth listener + anonymous buyer session
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        try {
+          await signInAnonymously(auth);
+        } catch {
+          setAuthLoading(false);
+        }
+        return;
+      }
+      setAuthUser(user);
+      setAuthLoading(false);
+    });
+    return () => unsub();
+  }, []);
+
+  // 2. Real-time Firestore listener for P2P Settings (public read)
+  useEffect(() => {
+    const settingsRef = doc(db, 'p2p_settings', 'config');
+    const unsub = onSnapshot(
+      settingsRef,
+      (snap) => {
+        if (snap.exists()) {
+          setSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<P2PSettings>) });
+        }
+      },
+      () => {
+        // Fallback to default settings if unreachable
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // 3. Real-time Firestore listener for P2P Orders (Admin sees all; Buyer sees own orders)
+  useEffect(() => {
+    if (!authUser) {
+      setOrders([]);
+      return;
+    }
+
+    const ordersRef = collection(db, 'p2p_orders');
+    const q = isAdmin
+      ? query(ordersRef)
+      : query(ordersRef, where('buyerUid', '==', authUser.uid));
+
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as OrderRecord);
+        list.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        setOrders(list);
+      },
+      () => {
+        // Ignore transient permission errors during auth switches
+      }
+    );
+
+    return () => unsub();
+  }, [authUser?.uid, isAdmin]);
+
+  const createOrder = useCallback(
+    async (order: OrderRecord): Promise<OrderRecord> => {
+      let uid = auth.currentUser?.uid;
+      if (!uid) {
+        const cred = await signInAnonymously(auth);
+        uid = cred.user.uid;
+      }
+
+      const payload: OrderRecord = {
+        ...order,
+        buyerUid: uid,
+        createdAtMs: Date.now(),
+        txHash: order.txHash || '',
+      };
+
+      // Omit undefined optional properties for Firestore compatibility
+      const cleanPayload = JSON.parse(JSON.stringify(payload)) as OrderRecord;
+
+      await setDoc(doc(db, 'p2p_orders', cleanPayload.id), cleanPayload);
+      return cleanPayload;
+    },
+    []
+  );
+
+  const uploadProof = useCallback(
+    async (orderId: string, proofImage: string, utrNumber: string) => {
+      const now = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const msg: ChatMessage = {
+        id: `msg-${Date.now()}`,
+        sender: 'user',
+        text: utrNumber
+          ? `Payment proof uploaded. UTR / Ref: ${utrNumber}`
+          : 'Payment proof slip uploaded for verification.',
+        image: proofImage,
+        time: now,
+      };
+
+      const orderRef = doc(db, 'p2p_orders', orderId);
+      await updateDoc(orderRef, {
+        status: 'verifying' as OrderStatus,
+        proofImage,
+        utrNumber: utrNumber || '',
+        messages: arrayUnion(msg),
+      });
+    },
+    []
+  );
+
+  const sendChatMessage = useCallback(
+    async (
+      orderId: string,
+      sender: 'user' | 'admin',
+      text: string,
+      image?: string
+    ) => {
+      const now = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const msg: ChatMessage = {
+        id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender,
+        text,
+        time: now,
+        ...(image ? { image } : {}),
+      };
+
+      await updateDoc(doc(db, 'p2p_orders', orderId), {
+        messages: arrayUnion(msg),
+      });
+    },
+    []
+  );
+
+  const updateOrderStatus = useCallback(
+    async (
+      orderId: string,
+      status: OrderStatus,
+      txHash?: string,
+      adminNote?: string
+    ) => {
+      const now = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const existing = orders.find((o) => o.id === orderId);
+      const nextHash = txHash?.trim() || existing?.txHash || '';
+
+      const sysText =
+        status === 'completed'
+          ? `Payment verified! ${existing?.toAmount ?? ''} ${
+              existing?.toCurrency ?? ''
+            } sent to wallet.${nextHash ? ` TxHash: ${nextHash}` : ''}`
+          : status === 'rejected'
+          ? `Order flagged for review.${adminNote ? ` Reason: ${adminNote}` : ''}`
+          : `Order status updated to ${status}.`;
+
+      const sysMsg: ChatMessage = {
+        id: `msg-${Date.now()}`,
+        sender: 'system',
+        text: sysText,
+        time: now,
+      };
+
+      await updateDoc(doc(db, 'p2p_orders', orderId), {
+        status,
+        txHash: nextHash,
+        adminNote: adminNote ?? existing?.adminNote ?? '',
+        messages: arrayUnion(sysMsg),
+      });
+    },
+    [orders]
+  );
+
+  const updateSettings = useCallback(async (nextSettings: P2PSettings) => {
+    await setDoc(doc(db, 'p2p_settings', 'config'), nextSettings, { merge: true });
+    setSettings(nextSettings);
+  }, []);
+
+  const adminSignIn = useCallback(async (email: string, password: string) => {
+    await signInWithEmailAndPassword(auth, email.trim(), password);
+  }, []);
+
+  const adminResetPassword = useCallback(async (email: string) => {
+    await sendPasswordResetEmail(auth, email.trim());
+  }, []);
+
+  const adminSignOut = useCallback(async () => {
+    await signOut(auth);
+    await signInAnonymously(auth);
+  }, []);
+
+  return {
+    orders,
+    settings,
+    isAdmin,
+    authLoading,
+    adminEmail: isAdmin ? authUser?.email || null : null,
+    createOrder,
+    uploadProof,
+    sendChatMessage,
+    updateOrderStatus,
+    updateSettings,
+    adminSignIn,
+    adminResetPassword,
+    adminSignOut,
+  };
+}
