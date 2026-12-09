@@ -18,11 +18,12 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import type {
-  ChatMessage,
-  OrderRecord,
-  OrderStatus,
-  P2PSettings,
+import {
+  DEFAULT_USDT_TIERS,
+  type ChatMessage,
+  type OrderRecord,
+  type OrderStatus,
+  type P2PSettings,
 } from '../data/currencies';
 import { auth, db } from '../lib/firebase';
 
@@ -30,8 +31,9 @@ const DEFAULT_SETTINGS: P2PSettings = {
   upiId: 'switchcrypto@okaxis',
   merchantName: 'SwitchCrypto P2P Desk',
   upiQrImage: '',
-  rateBelow2L: 105,
-  rateAbove2L: 95,
+  rateBelow2L: 105.65,
+  rateAbove2L: 95.05,
+  usdtTiers: DEFAULT_USDT_TIERS,
   trc20DepositAddress: 'TKMPRXVwLLESwAm1z4BSzha1V98AkzkNoK',
   evmDepositAddress: '0x4AcAde2d2ceEa36eE0F4588DF15F2C9da316A258',
   btcDepositAddress: 'bc1qvdfe2dzvrkxeyxy8cjgrt9wlt47tzlwglcxr08',
@@ -77,7 +79,15 @@ export function useP2PStore() {
       settingsRef,
       (snap) => {
         if (snap.exists()) {
-          setSettings({ ...DEFAULT_SETTINGS, ...(snap.data() as Partial<P2PSettings>) });
+          const remote = snap.data() as Partial<P2PSettings>;
+          setSettings({
+            ...DEFAULT_SETTINGS,
+            ...remote,
+            usdtTiers: {
+              ...DEFAULT_USDT_TIERS,
+              ...(remote.usdtTiers || {}),
+            },
+          });
         }
       },
       () => {
