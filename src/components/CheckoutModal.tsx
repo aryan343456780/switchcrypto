@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
   CheckCircle2,
   Clock,
@@ -180,17 +181,30 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto">
         <div className="w-full max-w-lg rounded-3xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#11101D] p-6 shadow-2xl">
-          <div className="flex items-center justify-between pb-4 border-b border-black/8 dark:border-white/10">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5D5FEF] dark:text-[#C5B5FF]">
-                Step 1 of 2 • P2P Escrow Order
-              </span>
-              <h3 className="font-display text-xl font-bold text-[#04020D] dark:text-white">
-                Enter Receiving Details
-              </h3>
+          <div className="flex items-center justify-between gap-2 pb-4 border-b border-black/8 dark:border-white/10">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Go back"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 dark:border-white/12 bg-[#F7F8FC] dark:bg-white/[0.06] hover:bg-black/5 dark:hover:bg-white/12 px-3 py-2 text-xs font-bold text-[#04020D] dark:text-white transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back
+              </button>
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5D5FEF] dark:text-[#C5B5FF]">
+                  Step 1 of 2 • P2P Escrow Order
+                </span>
+                <h3 className="font-display text-lg sm:text-xl font-bold text-[#04020D] dark:text-white">
+                  Enter Receiving Details
+                </h3>
+              </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
+              aria-label="Close checkout"
               className="rounded-xl p-2 text-slate-400 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
             >
               <X className="h-5 w-5" />
@@ -354,12 +368,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </h3>
           </div>
 
-          <button
-            onClick={onClose}
-            className="rounded-xl p-2 text-slate-400 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Back to exchange"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 dark:border-white/12 bg-[#F7F8FC] dark:bg-white/[0.06] hover:bg-black/5 dark:hover:bg-white/12 px-3 py-2 text-xs font-bold text-[#04020D] dark:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close payment room"
+              className="rounded-xl p-2 text-slate-400 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* 2-Column P2P Room */}
