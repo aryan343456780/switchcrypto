@@ -28,6 +28,7 @@ import { auth, db } from '../lib/firebase';
 const DEFAULT_SETTINGS: P2PSettings = {
   upiId: 'switchcrypto@okaxis',
   merchantName: 'SwitchCrypto P2P Desk',
+  upiQrImage: '',
   rateBelow2L: 105,
   rateAbove2L: 95,
   trc20DepositAddress: 'TKMPRXVwLLESwAm1z4BSzha1V98AkzkNoK',
@@ -227,8 +228,9 @@ export function useP2PStore() {
   );
 
   const updateSettings = useCallback(async (nextSettings: P2PSettings) => {
-    await setDoc(doc(db, 'p2p_settings', 'config'), nextSettings, { merge: true });
-    setSettings(nextSettings);
+    const clean = JSON.parse(JSON.stringify(nextSettings)) as P2PSettings;
+    await setDoc(doc(db, 'p2p_settings', 'config'), clean, { merge: true });
+    setSettings(clean);
   }, []);
 
   const adminSignIn = useCallback(async (email: string, password: string) => {
