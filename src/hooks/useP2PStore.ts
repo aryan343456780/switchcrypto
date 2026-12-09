@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -39,9 +42,11 @@ const DEFAULT_SETTINGS: P2PSettings = {
   btcDepositAddress: 'bc1qvdfe2dzvrkxeyxy8cjgrt9wlt47tzlwglcxr08',
 };
 
-function hasPasswordProvider(user: User | null): boolean {
-  if (!user) return false;
-  return user.providerData.some((p) => p.providerId === 'password');
+function isSignedInAuthUser(user: User | null): boolean {
+  if (!user || user.isAnonymous) return false;
+  return user.providerData.some(
+    (p) => p.providerId === 'google.com' || p.providerId === 'password'
+  );
 }
 
 export function useP2PStore() {
@@ -51,13 +56,17 @@ export function useP2PStore() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
 
-  const isLoggedIn = hasPasswordProvider(authUser);
+  const isLoggedIn = isSignedInAuthUser(authUser);
 
-  // 1. Firebase Auth listener + server-verified Admin check via p2p_admin rule
+  // 1. Firebase Auth listener + redirect completion + server-verified Admin check
   useEffect(() => {
+    getRedirectResult(auth).catch(() => {
+      // Ignore redirect errors when no pending redirect exists
+    });
+
     const unsub = onAuthStateChanged(auth, async (user) => {
       setAuthUser(user);
-      if (hasPasswordProvider(user)) {
+      if (isSignedInAuthUser(user)) {
         try {
           await getDoc(doc(db, 'p2p_admin', 'access'));
           setIsAdmin(true);
@@ -99,7 +108,7 @@ export function useP2PStore() {
 
   // 3. Real-time Firestore listener for P2P Orders (Admin sees all; Buyer sees own orders)
   useEffect(() => {
-    if (!authUser || !hasPasswordProvider(authUser)) {
+    if (!authUser || !isSignedInAuthUser(authUser)) {
       setOrders([]);
       return;
     }
@@ -126,8 +135,8 @@ export function useP2PStore() {
 
   const createOrder = useCallback(async (order: OrderRecord): Promise<OrderRecord> => {
     const current = auth.currentUser;
-    if (!current || !hasPasswordProvider(current)) {
-      throw new Error('Please sign in or create an account to place an order.');
+    if (!current || !isSignedInAuthUser(current)) {
+      throw new Error('Please sign in with Google to place an order.');
     }
 
     const payload: OrderRecord = {
@@ -241,12 +250,25 @@ export function useP2PStore() {
     setSettings(clean);
   }, []);
 
-  const userSignIn = useCallback(async (email: string, password: string) => {
-    await signInWithEmailAndPassword(auth, email.trim(), password);
+  const userGoogleSignIn = useCallback(async () => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (err: any) {
+      if (
+        err?.code === 'auth/popup-blocked' ||
+        err?.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        await signInWithRedirect(auth, provider);
+        return;
+      }
+      throw err;
+    }
   }, []);
 
-  const userSignUp = useCallback(async (email: string, password: string) => {
-    await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const userSignIn = useCallback(async (email: string, password: string) => {
+    await signInWithEmailAndPassword(auth, email.trim(), password);
   }, []);
 
   const userResetPassword = useCallback(async (email: string) => {
@@ -263,15 +285,15 @@ export function useP2PStore() {
     isAdmin,
     isLoggedIn,
     authLoading,
-    userEmail: isLoggedIn ? authUser?.email || null : null,
+    userEmail: isLoggedIn ? authUser?.email || authUser?.displayName || null : null,
     adminEmail: isAdmin ? authUser?.email || null : null,
     createOrder,
     uploadProof,
     sendChatMessage,
     updateOrderStatus,
     updateSettings,
+    userGoogleSignIn,
     userSignIn,
-    userSignUp,
     userResetPassword,
     userSignOut,
   };
