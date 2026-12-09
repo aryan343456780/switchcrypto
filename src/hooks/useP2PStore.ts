@@ -33,7 +33,7 @@ import { auth, db } from '../lib/firebase';
 const DEFAULT_SETTINGS: P2PSettings = {
   upiId: 'switchp2p@ptyes',
   merchantName: 'SwitchCrypto P2P Desk',
-  upiQrImage: '/upi-qr.jpg',
+  upiQrImage: '',
   rateBelow2L: 105.65,
   rateAbove2L: 95.05,
   usdtTiers: DEFAULT_USDT_TIERS,
