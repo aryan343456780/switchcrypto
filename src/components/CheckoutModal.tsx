@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { OrderRecord, P2PSettings } from '../data/currencies';
-import { compressImageFile, createDemoPaymentSlip } from '../utils/imageUtils';
+import { compressImageFile } from '../utils/imageUtils';
 import type { CheckoutDraft } from './ExchangeWidget';
 import { OrderChatBox } from './OrderChatBox';
 
@@ -222,15 +222,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <Wallet className="h-3.5 w-3.5 text-[#5D5FEF]" />
                   {destinationLabel}
                 </label>
-                {draft.mode !== 'sell' && (
-                  <button
-                    type="button"
-                    onClick={() => setWalletAddress(draft.sampleAddress)}
-                    className="text-[11px] font-semibold text-[#5D5FEF] dark:text-[#C5B5FF] hover:underline cursor-pointer"
-                  >
-                    Use Demo Wallet
-                  </button>
-                )}
               </div>
 
               {draft.mode === 'sell' ? (
@@ -298,18 +289,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       // ignore
     }
     e.target.value = '';
-  };
-
-  const handleUseSampleSlip = () => {
-    const demoUtr = `4312${Math.floor(10000000 + Math.random() * 89999999)}`;
-    const slip = createDemoPaymentSlip(
-      activeOrder.fromAmount,
-      activeOrder.fromCurrency,
-      settings.upiId,
-      demoUtr
-    );
-    setUtrNumber(demoUtr);
-    setProofPreview(slip);
   };
 
   const handleSubmitProof = async () => {
@@ -597,13 +576,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <Upload className="h-4 w-4 text-[#5D5FEF]" />
                       Step 2: Upload Payment Slip / Screenshot
                     </span>
-                    <button
-                      type="button"
-                      onClick={handleUseSampleSlip}
-                      className="text-[11px] font-semibold text-[#5D5FEF] dark:text-[#C5B5FF] hover:underline cursor-pointer"
-                    >
-                      Generate Demo Slip
-                    </button>
                   </div>
 
                   <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.02] p-4 text-center cursor-pointer hover:border-[#5D5FEF] transition-colors">

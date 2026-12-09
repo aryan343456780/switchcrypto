@@ -286,7 +286,22 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             FAQ
           </button>
-          {!userEmail && (
+          {userEmail ? (
+            <div className="flex items-center justify-between rounded-xl border border-[#5D5FEF]/30 bg-[#5D5FEF]/10 px-3 py-2.5 mt-2">
+              <span className="truncate text-xs font-semibold text-[#04020D] dark:text-white">
+                {userEmail}
+              </span>
+              <button
+                onClick={() => {
+                  setMobileOpen(false);
+                  onLogout();
+                }}
+                className="ml-2 text-xs font-semibold text-rose-500 cursor-pointer"
+              >
+                Sign out
+              </button>
+            </div>
+          ) : (
             <div className="flex gap-2 pt-2">
               <button
                 onClick={() => {

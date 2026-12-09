@@ -46,6 +46,7 @@ interface ExchangeWidgetProps {
   fiatRates?: Record<string, number>;
   rateBelow2L?: number;
   rateAbove2L?: number;
+  isLoggedIn?: boolean;
   selectedCryptoSymbol: string;
   onSelectCryptoSymbol: (sym: string) => void;
   onProceedCheckout: (draft: CheckoutDraft) => void;
@@ -58,6 +59,7 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
   fiatRates,
   rateBelow2L = 105,
   rateAbove2L = 95,
+  isLoggedIn = false,
   selectedCryptoSymbol,
   onSelectCryptoSymbol,
   onProceedCheckout,
@@ -714,8 +716,17 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
           disabled={calculation.fromAmount <= 0 || calculation.toAmount <= 0}
           className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#5D5FEF] to-[#746BFF] hover:from-[#6A6CFF] hover:to-[#857DFF] disabled:opacity-50 py-4 text-base font-bold text-white shadow-xl shadow-[#5D5FEF]/35 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
         >
-          <Sparkles className="h-4 w-4" />
-          {ctaText}
+          {isLoggedIn ? (
+            <>
+              <Sparkles className="h-4 w-4" />
+              {ctaText}
+            </>
+          ) : (
+            <>
+              <Lock className="h-4 w-4" />
+              Sign In to {ctaText}
+            </>
+          )}
         </button>
 
         {/* Compliance Footer inside Widget */}
