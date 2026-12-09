@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --sw-bg: #F7F7FA;
+    --sw-surface: #FFFFFF;
+    --sw-surface-2: #F1F2F8;
+    --sw-border: #E2E4EC;
+    --sw-text: #04020D;
+    --sw-muted: #6C6E7E;
+    --sw-primary: #5D5FEF;
+    --sw-primary-hover: #4C4EE0;
+    --sw-lavender: #C5B5FF;
+  }
+
+  .dark {
+    --sw-bg: #04020D;
+    --sw-surface: #0E0D18;
+    --sw-surface-2: #161524;
+    --sw-border: rgba(255, 255, 255, 0.09);
+    --sw-text: #FFFFFF;
+    --sw-muted: #8E8CA0;
+    --sw-primary: #5D5FEF;
+    --sw-primary-hover: #6E70FF;
+    --sw-lavender: #C5B5FF;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    background-color: var(--sw-bg);
+    color: var(--sw-text);
+    margin: 0;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 38s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Remove number input spinners */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
