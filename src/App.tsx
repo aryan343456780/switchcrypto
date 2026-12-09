@@ -46,8 +46,8 @@ export function App() {
     sendChatMessage,
     updateOrderStatus,
     updateSettings,
+    userGoogleSignIn,
     userSignIn,
-    userSignUp,
     userResetPassword,
     userSignOut,
   } = useP2PStore();
@@ -247,7 +247,7 @@ export function App() {
                     if (!isLoggedIn) {
                       setPendingDraft(draft);
                       setAuthNotice(
-                        'Please Sign In or Create an Account to continue your order.'
+                        'Please Sign In with Google to continue your order.'
                       );
                       setAuthModalMode('signin');
                       return;
@@ -316,9 +316,7 @@ export function App() {
           setAuthNotice(undefined);
           setPendingDraft(null);
         }}
-        onSignIn={userSignIn}
-        onSignUp={userSignUp}
-        onResetPassword={userResetPassword}
+        onGoogleSignIn={userGoogleSignIn}
         onSuccess={() => {
           setAuthModalMode(null);
           setAuthNotice(undefined);
