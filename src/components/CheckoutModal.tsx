@@ -490,11 +490,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                   {activeOrder.mode === 'buy' ? (
                     <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl bg-[#F7F8FC] dark:bg-white/[0.03] p-3 border border-black/5 dark:border-white/8">
-                      {qrDataUrl ? (
+                      {settings.upiQrImage || qrDataUrl ? (
                         <img
-                          src={qrDataUrl}
+                          src={settings.upiQrImage || qrDataUrl}
                           alt="UPI Payment QR"
-                          className="h-28 w-28 rounded-xl bg-white p-1.5 shrink-0"
+                          onClick={() =>
+                            setLightboxSrc((settings.upiQrImage || qrDataUrl)!)
+                          }
+                          title="Click to zoom QR"
+                          className="h-28 w-28 rounded-xl bg-white p-1.5 object-contain shrink-0 cursor-pointer"
                         />
                       ) : (
                         <div className="h-28 w-28 rounded-xl bg-white/10 flex items-center justify-center shrink-0">

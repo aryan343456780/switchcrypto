@@ -7,12 +7,16 @@ import {
   Copy,
   KeyRound,
   LogOut,
+  QrCode,
   Save,
   Settings,
   ShieldCheck,
+  Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { OrderRecord, OrderStatus, P2PSettings } from '../data/currencies';
+import { compressImageFile } from '../utils/imageUtils';
 import { OrderChatBox } from './OrderChatBox';
 
 interface AdminPanelModalProps {
@@ -182,6 +186,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     } catch (err: any) {
       setSaveError(err?.message || 'Failed to save settings to Firestore.');
     }
+  };
+
+  const handleQrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSaveError('');
+    try {
+      const dataUrl = await compressImageFile(file, 720);
+      setFormSettings((s) => ({ ...s, upiQrImage: dataUrl }));
+    } catch {
+      setSaveError('Invalid QR image file. Please select a PNG or JPG image.');
+    }
+    e.target.value = '';
   };
 
   return (
@@ -364,6 +381,60 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 }
                 className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.03] px-4 py-3 text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
               />
+            </div>
+
+            <div className="rounded-2xl border border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <QrCode className="h-4 w-4 text-[#5D5FEF]" />
+                  Custom UPI QR Code Image (Optional)
+                </span>
+                {formSettings.upiQrImage && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormSettings((s) => ({ ...s, upiQrImage: '' }))
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 hover:underline cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Reset to Auto QR
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center gap-4">
+                {formSettings.upiQrImage ? (
+                  <img
+                    src={formSettings.upiQrImage}
+                    alt="Custom UPI QR"
+                    onClick={() => setLightboxSrc(formSettings.upiQrImage!)}
+                    className="h-24 w-24 rounded-xl bg-white p-1 object-contain border border-black/10 cursor-pointer shrink-0"
+                  />
+                ) : (
+                  <div className="h-24 w-24 rounded-xl border border-dashed border-black/15 dark:border-white/15 flex items-center justify-center text-slate-400 shrink-0">
+                    <QrCode className="h-8 w-8 text-[#5D5FEF]/70" />
+                  </div>
+                )}
+
+                <div className="flex-1 space-y-2 text-xs">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {formSettings.upiQrImage
+                      ? 'Custom QR uploaded! Buyers will scan this image when paying via UPI.'
+                      : 'Currently using auto-generated dynamic QR from your UPI ID. Upload your PhonePe / GPay / Paytm QR image if you prefer.'}
+                  </p>
+                  <label className="inline-flex items-center gap-1.5 rounded-xl bg-[#5D5FEF]/15 hover:bg-[#5D5FEF]/25 px-3 py-2 text-xs font-bold text-[#5D5FEF] dark:text-[#C5B5FF] cursor-pointer transition-colors">
+                    <Upload className="h-3.5 w-3.5" />
+                    {formSettings.upiQrImage ? 'Change UPI QR Image' : 'Upload UPI QR Image'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleQrUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
