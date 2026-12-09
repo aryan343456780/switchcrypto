@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Globe2, ShieldCheck, Star, Zap } from 'lucide-react';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { AuthModal } from './components/AuthModal';
@@ -79,6 +79,50 @@ export function App() {
     () => orders.find((o) => o.id === activeOrderId) || null,
     [orders, activeOrderId]
   );
+
+  // Keep mobile/browser hardware Back button inside open Checkout/Auth/Orders overlays
+  const hasOverlayOpen = Boolean(
+    checkoutDraft || activeOrder || authModalMode || ordersOpen
+  );
+  const hasOverlayOpenRef = useRef(hasOverlayOpen);
+  hasOverlayOpenRef.current = hasOverlayOpen;
+  const overlayHistoryPushedRef = useRef(false);
+  const closingViaPopstateRef = useRef(false);
+
+  useEffect(() => {
+    const onOverlayPopState = () => {
+      if (hasOverlayOpenRef.current) {
+        closingViaPopstateRef.current = true;
+        overlayHistoryPushedRef.current = false;
+        setCheckoutDraft(null);
+        setActiveOrderId(null);
+        setAuthModalMode(null);
+        setAuthNotice(undefined);
+        setPendingDraft(null);
+        setOrdersOpen(false);
+      }
+    };
+    window.addEventListener('popstate', onOverlayPopState);
+    return () => window.removeEventListener('popstate', onOverlayPopState);
+  }, []);
+
+  useEffect(() => {
+    if (isAdminRoute) return;
+    if (hasOverlayOpen) {
+      if (!overlayHistoryPushedRef.current) {
+        window.history.pushState({ switchCryptoModal: true }, '');
+        overlayHistoryPushedRef.current = true;
+      }
+    } else if (closingViaPopstateRef.current) {
+      closingViaPopstateRef.current = false;
+      overlayHistoryPushedRef.current = false;
+    } else if (overlayHistoryPushedRef.current) {
+      overlayHistoryPushedRef.current = false;
+      if (window.history.state?.switchCryptoModal) {
+        window.history.back();
+      }
+    }
+  }, [hasOverlayOpen, isAdminRoute]);
 
   if (isAdminRoute) {
     return (
@@ -331,6 +375,7 @@ export function App() {
         onClose={() => setOrdersOpen(false)}
         orders={orders}
         onSelectOrder={(id) => {
+          setOrdersOpen(false);
           setCheckoutDraft(null);
           setActiveOrderId(id);
         }}
