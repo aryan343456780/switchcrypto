@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS: P2PSettings = {
   rateAbove2L: 95,
   trc20DepositAddress: 'TKMPRXVwLLESwAm1z4BSzha1V98AkzkNoK',
   evmDepositAddress: '0x4AcAde2d2ceEa36eE0F4588DF15F2C9da316A258',
+  btcDepositAddress: 'bc1qvdfe2dzvrkxeyxy8cjgrt9wlt47tzlwglcxr08',
 };
 
 function isAdminUser(user: User | null): boolean {
