@@ -53,6 +53,7 @@ export interface ChatMessage {
 export interface P2PSettings {
   upiId: string;
   merchantName: string;
+  upiQrImage?: string;
   rateBelow2L: number;
   rateAbove2L: number;
   trc20DepositAddress?: string;
