@@ -238,8 +238,7 @@ export function App() {
                   onModeChange={setMode}
                   assets={assets}
                   fiatRates={fiatRates}
-                  rateBelow2L={settings.rateBelow2L}
-                  rateAbove2L={settings.rateAbove2L}
+                  usdtTiers={settings.usdtTiers}
                   isLoggedIn={isLoggedIn}
                   selectedCryptoSymbol={selectedCrypto}
                   onSelectCryptoSymbol={setSelectedCrypto}
