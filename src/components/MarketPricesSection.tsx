@@ -11,30 +11,41 @@ interface MarketPricesSectionProps {
   onQuickAction: (symbol: string, mode: ExchangeMode) => void;
 }
 
-const Sparkline: React.FC<{ points: number[]; positive: boolean }> = ({
-  points,
-  positive,
-}) => {
+const Sparkline: React.FC<{
+  points: number[];
+  positive: boolean;
+  uid: string;
+}> = ({ points, positive, uid }) => {
   const min = Math.min(...points);
   const max = Math.max(...points);
   const span = max - min || 1;
-  const w = 88;
-  const h = 28;
+  const w = 92;
+  const h = 30;
 
-  const d = points
-    .map((p, i) => {
-      const x = (i / (points.length - 1)) * w;
-      const y = h - ((p - min) / span) * (h - 6) - 3;
-      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
+  const coords = points.map((p, i) => ({
+    x: (i / (points.length - 1)) * w,
+    y: h - ((p - min) / span) * (h - 8) - 4,
+  }));
+
+  const d = coords
+    .map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
     .join(' ');
+  const area = `${d} L${w},${h} L0,${h} Z`;
+  const stroke = positive ? '#10B981' : '#F43F5E';
 
   return (
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="overflow-visible">
+      <defs>
+        <linearGradient id={`spark-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={stroke} stopOpacity="0.28" />
+          <stop offset="100%" stopColor={stroke} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#spark-${uid})`} />
       <path
         d={d}
         fill="none"
-        stroke={positive ? '#10B981' : '#F43F5E'}
+        stroke={stroke}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -175,24 +186,29 @@ export const MarketPricesSection: React.FC<MarketPricesSectionProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-black/8 dark:border-white/8 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  <th className="py-4 pl-6 pr-3">Asset</th>
+                  <th className="py-4 pl-6 pr-2 w-10 hidden sm:table-cell">#</th>
+                  <th className="py-4 pl-6 sm:pl-2 pr-3">Asset</th>
                   <th className="py-4 px-3">Price (USD)</th>
                   <th className="py-4 px-3">24h Change</th>
                   <th className="py-4 px-3 hidden md:table-cell">7d Trend</th>
                   <th className="py-4 px-3 hidden lg:table-cell">Market Cap</th>
+                  <th className="py-4 px-3 hidden xl:table-cell">24h Volume</th>
                   <th className="py-4 px-3 hidden sm:table-cell">Network</th>
                   <th className="py-4 pl-3 pr-6 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/5 dark:divide-white/5">
-                {filtered.map((asset) => {
+                {filtered.map((asset, index) => {
                   const pos = asset.change24h >= 0;
                   return (
                     <tr
                       key={asset.symbol}
-                      className="hover:bg-[#5D5FEF]/[0.04] transition-colors"
+                      className="hover:bg-[#5D5FEF]/[0.05] transition-colors"
                     >
-                      <td className="py-4 pl-6 pr-3">
+                      <td className="py-4 pl-6 pr-2 font-mono-num text-xs font-semibold text-slate-400 hidden sm:table-cell">
+                        {index + 1}
+                      </td>
+                      <td className="py-4 pl-6 sm:pl-2 pr-3">
                         <div className="flex items-center gap-3">
                           <CurrencyIcon
                             symbol={asset.symbol}
@@ -239,11 +255,19 @@ export const MarketPricesSection: React.FC<MarketPricesSectionProps> = ({
                       </td>
 
                       <td className="py-4 px-3 hidden md:table-cell">
-                        <Sparkline points={asset.sparkline} positive={pos} />
+                        <Sparkline
+                          points={asset.sparkline}
+                          positive={pos}
+                          uid={asset.symbol}
+                        />
                       </td>
 
                       <td className="py-4 px-3 hidden lg:table-cell font-mono-num text-xs font-medium text-slate-600 dark:text-slate-300">
                         {formatCompactUsd(asset.marketCapUsd)}
+                      </td>
+
+                      <td className="py-4 px-3 hidden xl:table-cell font-mono-num text-xs font-medium text-slate-500 dark:text-slate-400">
+                        {formatCompactUsd(asset.volume24hUsd)}
                       </td>
 
                       <td className="py-4 px-3 hidden sm:table-cell">

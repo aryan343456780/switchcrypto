@@ -60,13 +60,14 @@ export const HowItWorksSection: React.FC<{
           </p>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="relative grid md:grid-cols-3 gap-6">
+          <div className="pointer-events-none hidden md:block absolute top-14 left-[16%] right-[16%] h-px bg-gradient-to-r from-[#5D5FEF]/40 via-[#8B7BFF]/40 to-[#10B981]/40" />
           {steps.map((st) => {
             const Icon = st.icon;
             return (
               <div
                 key={st.num}
-                className="group relative rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#0E0D18] p-7 transition-all hover:-translate-y-1 hover:border-[#5D5FEF]/50 hover:shadow-xl hover:shadow-[#5D5FEF]/10"
+                className="group relative rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#0E0D18] p-7 transition-all hover:-translate-y-1 hover:border-[#5D5FEF]/50 hover:shadow-[0_18px_45px_-14px_rgba(93,95,239,0.28)]"
               >
                 <div className="flex items-center justify-between mb-6">
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#5D5FEF]/12 text-[#5D5FEF] dark:text-[#C5B5FF]">
@@ -145,7 +146,7 @@ export const FeaturesAndReviewsSection: React.FC = () => {
               return (
                 <div
                   key={f.title}
-                  className="rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#0E0D18] p-6"
+                  className="rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#0E0D18] p-6 transition-all hover:-translate-y-1 hover:border-[#5D5FEF]/45 hover:shadow-[0_18px_45px_-14px_rgba(93,95,239,0.25)]"
                 >
                   <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5D5FEF] to-[#8C7BFF] text-white shadow-md shadow-[#5D5FEF]/25">
                     <Icon className="h-5 w-5" />
@@ -183,35 +184,52 @@ export const FeaturesAndReviewsSection: React.FC = () => {
           </div>
 
           <div className="grid md:grid-cols-3 gap-6">
-            {TRUST_REVIEWS.map((rev) => (
-              <div
-                key={rev.name}
-                className="rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#0E0D18] p-6 flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-0.5 text-emerald-500">
-                      {[...Array(rev.rating)].map((_, i) => (
-                        <Star key={i} className="h-4 w-4 fill-emerald-500" />
-                      ))}
+            {TRUST_REVIEWS.map((rev) => {
+              const initials = rev.name
+                .split(' ')
+                .map((p) => p[0])
+                .join('')
+                .slice(0, 2);
+              return (
+                <div
+                  key={rev.name}
+                  className="rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#0E0D18] p-6 flex flex-col justify-between transition-all hover:-translate-y-1 hover:border-[#5D5FEF]/40 hover:shadow-[0_18px_40px_-14px_rgba(93,95,239,0.2)]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-0.5 text-emerald-500">
+                        {[...Array(rev.rating)].map((_, i) => (
+                          <Star key={i} className="h-4 w-4 fill-emerald-500" />
+                        ))}
+                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-500">
+                        <CheckCircle2 className="h-3 w-3" /> Verified
+                      </span>
+                    </div>
+                    <h4 className="font-display text-base font-bold text-[#04020D] dark:text-white mb-2">
+                      {rev.title}
+                    </h4>
+                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                      “{rev.text}”
+                    </p>
+                  </div>
+                  <div className="mt-5 pt-4 border-t border-black/5 dark:border-white/5 flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#5D5FEF] to-[#10B981] text-[11px] font-bold text-white">
+                        {initials}
+                      </span>
+                      <div>
+                        <div className="font-semibold text-[#04020D] dark:text-white">
+                          {rev.name}
+                        </div>
+                        <div className="text-[11px] text-slate-400">{rev.location}</div>
+                      </div>
                     </div>
                     <span className="text-[11px] text-slate-400">{rev.date}</span>
                   </div>
-                  <h4 className="font-display text-base font-bold text-[#04020D] dark:text-white mb-2">
-                    {rev.title}
-                  </h4>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    “{rev.text}”
-                  </p>
                 </div>
-                <div className="mt-5 pt-4 border-t border-black/5 dark:border-white/5 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#04020D] dark:text-white">
-                    {rev.name}
-                  </span>
-                  <span className="text-slate-400">{rev.location}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

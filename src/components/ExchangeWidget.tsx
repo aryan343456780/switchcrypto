@@ -382,10 +382,12 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
 
   return (
     <div className="relative">
-      {/* Ambient Indigo Glow */}
-      <div className="pointer-events-none absolute -inset-3 rounded-[36px] bg-gradient-to-tr from-[#5D5FEF]/25 via-[#8B7BFF]/10 to-[#C5B5FF]/20 blur-2xl" />
+      {/* Ambient Indigo + Emerald Glow */}
+      <div className="pointer-events-none absolute -inset-4 rounded-[40px] bg-gradient-to-tr from-[#5D5FEF]/30 via-[#8B7BFF]/12 to-[#10B981]/20 blur-2xl" />
 
-      <div className="relative rounded-[28px] border border-black/10 dark:border-white/12 bg-white dark:bg-[#11101C] p-5 sm:p-6 shadow-[0_24px_70px_-15px_rgba(93,95,239,0.28)]">
+      <div className="relative overflow-hidden rounded-[28px] border border-black/10 dark:border-white/15 ring-1 ring-black/5 dark:ring-white/[0.06] bg-white/95 dark:bg-[#100F1B]/95 backdrop-blur-2xl p-5 sm:p-6 shadow-[0_28px_80px_-15px_rgba(93,95,239,0.34)]">
+        {/* Specular Top Edge Highlight */}
+        <div className="pointer-events-none absolute inset-x-10 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#8B7BFF] to-transparent" />
         {/* Segmented Tabs: Buy | Sell | Swap */}
         <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-[#F1F2F8] dark:bg-white/[0.05] p-1.5 mb-5">
           {(['buy', 'sell', 'swap'] as ExchangeMode[]).map((tab) => {
