@@ -24,28 +24,32 @@ export function App() {
   const [selectedCrypto, setSelectedCrypto] = useState('BTC');
   const [language, setLanguage] = useState('EN');
   const [checkoutDraft, setCheckoutDraft] = useState<CheckoutDraft | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<CheckoutDraft | null>(null);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | undefined>(undefined);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [isAdminRoute, setIsAdminRoute] = useState(() =>
     window.location.pathname === '/admin' || window.location.hash === '#admin'
   );
-  const [userEmail, setUserEmail] = useState<string | null>(null);
 
   const { assets, fiatRates, isLive, refresh } = useMarketPrices();
   const {
     orders,
     settings,
     isAdmin,
+    isLoggedIn,
+    userEmail,
     adminEmail,
     createOrder,
     uploadProof,
     sendChatMessage,
     updateOrderStatus,
     updateSettings,
-    adminSignIn,
-    adminResetPassword,
-    adminSignOut,
+    userSignIn,
+    userSignUp,
+    userResetPassword,
+    userSignOut,
   } = useP2PStore();
 
   useEffect(() => {
@@ -89,9 +93,9 @@ export function App() {
         }}
         orders={orders}
         settings={settings}
-        onAdminSignIn={adminSignIn}
-        onAdminResetPassword={adminResetPassword}
-        onAdminSignOut={adminSignOut}
+        onAdminSignIn={userSignIn}
+        onAdminResetPassword={userResetPassword}
+        onAdminSignOut={userSignOut}
         onUpdateStatus={updateOrderStatus}
         onSendChat={sendChatMessage}
         onSaveSettings={updateSettings}
@@ -119,11 +123,14 @@ export function App() {
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         activeMode={mode}
         onSelectMode={setMode}
-        onOpenAuth={setAuthModalMode}
+        onOpenAuth={(m) => {
+          setAuthNotice(undefined);
+          setAuthModalMode(m);
+        }}
         onOpenOrders={() => setOrdersOpen(true)}
         orderCount={orders.length}
         userEmail={userEmail}
-        onLogout={() => setUserEmail(null)}
+        onLogout={userSignOut}
         language={language}
         onChangeLanguage={setLanguage}
       />
@@ -220,10 +227,19 @@ export function App() {
                   fiatRates={fiatRates}
                   rateBelow2L={settings.rateBelow2L}
                   rateAbove2L={settings.rateAbove2L}
+                  isLoggedIn={isLoggedIn}
                   selectedCryptoSymbol={selectedCrypto}
                   onSelectCryptoSymbol={setSelectedCrypto}
                   onProceedCheckout={(draft) => {
                     setActiveOrderId(null);
+                    if (!isLoggedIn) {
+                      setPendingDraft(draft);
+                      setAuthNotice(
+                        'Please Sign In or Create an Account to continue your order.'
+                      );
+                      setAuthModalMode('signin');
+                      return;
+                    }
                     setCheckoutDraft(draft);
                   }}
                 />
@@ -282,8 +298,23 @@ export function App() {
       />
       <AuthModal
         mode={authModalMode}
-        onClose={() => setAuthModalMode(null)}
-        onSuccess={(email) => setUserEmail(email)}
+        notice={authNotice}
+        onClose={() => {
+          setAuthModalMode(null);
+          setAuthNotice(undefined);
+          setPendingDraft(null);
+        }}
+        onSignIn={userSignIn}
+        onSignUp={userSignUp}
+        onResetPassword={userResetPassword}
+        onSuccess={() => {
+          setAuthModalMode(null);
+          setAuthNotice(undefined);
+          if (pendingDraft) {
+            setCheckoutDraft(pendingDraft);
+            setPendingDraft(null);
+          }
+        }}
       />
       <OrdersDrawer
         open={ordersOpen}
