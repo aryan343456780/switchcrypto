@@ -1,0 +1,670 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  KeyRound,
+  LogOut,
+  Save,
+  Settings,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import type { OrderRecord, OrderStatus, P2PSettings } from '../data/currencies';
+import { OrderChatBox } from './OrderChatBox';
+
+interface AdminPanelModalProps {
+  open: boolean;
+  standalone?: boolean;
+  isAdmin: boolean;
+  adminEmail: string | null;
+  onClose: () => void;
+  orders: OrderRecord[];
+  settings: P2PSettings;
+  onAdminSignIn: (email: string, password: string) => Promise<void>;
+  onAdminResetPassword: (email: string) => Promise<void>;
+  onAdminSignOut: () => Promise<void>;
+  onUpdateStatus: (
+    orderId: string,
+    status: OrderStatus,
+    txHash?: string,
+    adminNote?: string
+  ) => Promise<void>;
+  onSendChat: (
+    orderId: string,
+    sender: 'user' | 'admin',
+    text: string,
+    image?: string
+  ) => Promise<void>;
+  onSaveSettings: (next: P2PSettings) => Promise<void>;
+}
+
+export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
+  open,
+  standalone = false,
+  isAdmin,
+  adminEmail,
+  onClose,
+  orders,
+  settings,
+  onAdminSignIn,
+  onAdminResetPassword,
+  onAdminSignOut,
+  onUpdateStatus,
+  onSendChat,
+  onSaveSettings,
+}) => {
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [resetSent, setResetSent] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const [tab, setTab] = useState<'orders' | 'settings'>('orders');
+  const [filter, setFilter] = useState<'all' | OrderStatus>('all');
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [txHashInput, setTxHashInput] = useState('');
+  const [rejectNote, setRejectNote] = useState('');
+  const [copiedWallet, setCopiedWallet] = useState(false);
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+  const [formSettings, setFormSettings] = useState<P2PSettings>(settings);
+  const [savedBanner, setSavedBanner] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    setFormSettings(settings);
+  }, [settings]);
+
+  const filteredOrders = useMemo(() => {
+    if (filter === 'all') return orders;
+    return orders.filter((o) => o.status === filter);
+  }, [orders, filter]);
+
+  const selectedOrder = useMemo(() => {
+    return (
+      orders.find((o) => o.id === selectedOrderId) ||
+      filteredOrders[0] ||
+      orders[0] ||
+      null
+    );
+  }, [orders, filteredOrders, selectedOrderId]);
+
+  useEffect(() => {
+    if (selectedOrder) {
+      setTxHashInput(selectedOrder.txHash || '');
+      setRejectNote(selectedOrder.adminNote || '');
+    }
+  }, [selectedOrder?.id]);
+
+  if (!open) return null;
+
+  const verifyingCount = orders.filter((o) => o.status === 'verifying').length;
+  const completedCount = orders.filter((o) => o.status === 'completed').length;
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setResetSent(false);
+    setAuthBusy(true);
+    try {
+      await onAdminSignIn(emailInput, passwordInput);
+      setPasswordInput('');
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
+        setAuthError('Invalid email or password. Please check and try again.');
+      } else {
+        setAuthError(err?.message || 'Authentication failed.');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    setAuthError('');
+    setResetSent(false);
+    if (!emailInput.trim()) {
+      setAuthError('Please enter your admin email address first.');
+      return;
+    }
+    try {
+      await onAdminResetPassword(emailInput);
+      setResetSent(true);
+    } catch (err: any) {
+      setAuthError(err?.message || 'Failed to send reset email.');
+    }
+  };
+
+  const handleCopyWallet = (addr: string) => {
+    navigator.clipboard?.writeText(addr);
+    setCopiedWallet(true);
+    setTimeout(() => setCopiedWallet(false), 1500);
+  };
+
+  const handleGenerateTxHash = () => {
+    const hash = `0x${Array.from({ length: 40 }, () =>
+      Math.floor(Math.random() * 16).toString(16)
+    ).join('')}`;
+    setTxHashInput(hash);
+  };
+
+  const handleApproveOrder = async () => {
+    if (!selectedOrder) return;
+    const finalHash =
+      txHashInput.trim() ||
+      `0x${Array.from({ length: 40 }, () =>
+        Math.floor(Math.random() * 16).toString(16)
+      ).join('')}`;
+    await onUpdateStatus(selectedOrder.id, 'completed', finalHash);
+    setTxHashInput(finalHash);
+  };
+
+  const handleRejectOrder = async () => {
+    if (!selectedOrder) return;
+    await onUpdateStatus(
+      selectedOrder.id,
+      'rejected',
+      undefined,
+      rejectNote.trim() || 'Payment proof unclear or not received yet.'
+    );
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveError('');
+    try {
+      await onSaveSettings(formSettings);
+      setSavedBanner(true);
+      setTimeout(() => setSavedBanner(false), 2500);
+    } catch (err: any) {
+      setSaveError(err?.message || 'Failed to save settings to Firestore.');
+    }
+  };
+
+  return (
+    <div
+      className={
+        standalone
+          ? 'min-h-screen bg-[#F7F7FA] dark:bg-[#04020D] p-3 sm:p-6'
+          : 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-5 overflow-y-auto'
+      }
+    >
+      <div
+        className={`w-full max-w-6xl rounded-3xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#0E0D18] p-5 sm:p-6 shadow-2xl ${
+          standalone ? 'mx-auto my-2' : 'my-4'
+        }`}
+      >
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-black/8 dark:border-white/10">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#5D5FEF] text-white shadow-lg shadow-[#5D5FEF]/30">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="font-display text-lg sm:text-xl font-bold text-[#04020D] dark:text-white">
+                Admin Panel — P2P Verification & Payouts
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {isAdmin && adminEmail
+                  ? `Signed in via Firebase Auth (${adminEmail})`
+                  : 'Secured by Firebase Authentication & Firestore Rules'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && (
+              <>
+                <div className="flex rounded-xl bg-[#F1F2F8] dark:bg-white/[0.05] p-1">
+                  <button
+                    onClick={() => setTab('orders')}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                      tab === 'orders'
+                        ? 'bg-[#5D5FEF] text-white'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Orders ({orders.length})
+                  </button>
+                  <button
+                    onClick={() => setTab('settings')}
+                    className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                      tab === 'settings'
+                        ? 'bg-[#5D5FEF] text-white'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    UPI & Rates
+                  </button>
+                </div>
+                <button
+                  onClick={onAdminSignOut}
+                  className="inline-flex items-center gap-1 rounded-xl border border-black/10 dark:border-white/10 px-3 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
+              </>
+            )}
+            <button
+              onClick={onClose}
+              className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer flex items-center gap-1"
+            >
+              {standalone ? '← Back to Exchange' : <X className="h-5 w-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Firebase Auth Gate */}
+        {!isAdmin ? (
+          <div className="mx-auto max-w-sm py-10 space-y-5">
+            <div className="text-center space-y-2">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#5D5FEF]/15 text-[#5D5FEF]">
+                <KeyRound className="h-7 w-7" />
+              </div>
+              <h4 className="font-display text-lg font-bold text-[#04020D] dark:text-white">
+                Firebase Admin Sign In
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Sign in with your authorized administrator credentials.
+              </p>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3" autoComplete="off">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Admin Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="off"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="Enter admin email"
+                  className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.04] px-4 py-2.5 text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-semibold text-slate-500">
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleResetPassword}
+                    className="text-[11px] font-semibold text-[#5D5FEF] dark:text-[#C5B5FF] hover:underline cursor-pointer"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.04] px-4 py-2.5 text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                />
+              </div>
+
+              {authError && (
+                <p className="text-xs text-rose-500 font-semibold">{authError}</p>
+              )}
+
+              {resetSent && (
+                <p className="text-xs text-emerald-500 font-semibold">
+                  If this account is authorized, a password reset email has been sent.
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full rounded-2xl bg-[#5D5FEF] hover:bg-[#6E70FF] disabled:opacity-50 py-3 text-sm font-bold text-white cursor-pointer"
+              >
+                {authBusy ? 'Signing in...' : 'Sign In to Admin Panel'}
+              </button>
+            </form>
+          </div>
+        ) : tab === 'settings' ? (
+          /* Settings Tab */
+          <form onSubmit={handleSaveSettings} className="mx-auto max-w-lg py-6 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Your Receiving UPI ID (VPA)
+              </label>
+              <input
+                type="text"
+                required
+                value={formSettings.upiId}
+                onChange={(e) =>
+                  setFormSettings((s) => ({ ...s, upiId: e.target.value }))
+                }
+                className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.03] px-4 py-3 font-mono-num text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Merchant Display Name
+              </label>
+              <input
+                type="text"
+                required
+                value={formSettings.merchantName}
+                onChange={(e) =>
+                  setFormSettings((s) => ({ ...s, merchantName: e.target.value }))
+                }
+                className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.03] px-4 py-3 text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  USDT Price &lt; ₹2 Lakh (INR)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={formSettings.rateBelow2L}
+                  onChange={(e) =>
+                    setFormSettings((s) => ({
+                      ...s,
+                      rateBelow2L: parseFloat(e.target.value) || 105,
+                    }))
+                  }
+                  className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.03] px-4 py-3 font-mono-num text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  USDT Price ≥ ₹2 Lakh (INR)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={formSettings.rateAbove2L}
+                  onChange={(e) =>
+                    setFormSettings((s) => ({
+                      ...s,
+                      rateAbove2L: parseFloat(e.target.value) || 95,
+                    }))
+                  }
+                  className="w-full rounded-2xl border border-black/15 dark:border-white/15 bg-[#F7F8FC] dark:bg-white/[0.03] px-4 py-3 font-mono-num text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                />
+              </div>
+            </div>
+
+            {saveError && (
+              <p className="text-xs font-semibold text-rose-500">{saveError}</p>
+            )}
+
+            <button
+              type="submit"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5D5FEF] hover:bg-[#6E70FF] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#5D5FEF]/30 cursor-pointer"
+            >
+              <Save className="h-4 w-4" />
+              Save UPI & Pricing to Firestore
+            </button>
+
+            {savedBanner && (
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-500">
+                <CheckCircle2 className="h-4 w-4" /> Live Firestore settings updated!
+              </div>
+            )}
+          </form>
+        ) : (
+          /* Orders Tab */
+          <div className="mt-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { key: 'all', label: `All (${orders.length})` },
+                    { key: 'verifying', label: `Needs Review (${verifyingCount})` },
+                    { key: 'awaiting_payment', label: 'Awaiting Payment' },
+                    { key: 'completed', label: `Completed (${completedCount})` },
+                    { key: 'rejected', label: 'Rejected' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.key}
+                    onClick={() => setFilter(item.key)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                      filter === item.key
+                        ? 'bg-[#5D5FEF] text-white'
+                        : 'border border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {orders.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-black/15 dark:border-white/15 py-16 text-center">
+                <Clock className="mx-auto h-8 w-8 text-[#5D5FEF] mb-2" />
+                <div className="text-sm font-bold text-[#04020D] dark:text-white">
+                  No orders in Firestore yet
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  When a buyer creates an order and uploads a payment slip, it will sync here live in real time.
+                </p>
+              </div>
+            ) : (
+              <div className="grid lg:grid-cols-12 gap-5">
+                {/* Left: Orders Queue */}
+                <div className="lg:col-span-4 max-h-[540px] overflow-y-auto space-y-2.5 pr-1">
+                  {filteredOrders.map((ord) => {
+                    const active = selectedOrder?.id === ord.id;
+                    return (
+                      <button
+                        key={ord.id}
+                        type="button"
+                        onClick={() => setSelectedOrderId(ord.id)}
+                        className={`w-full text-left rounded-2xl border p-3.5 transition-all cursor-pointer ${
+                          active
+                            ? 'border-[#5D5FEF] bg-[#5D5FEF]/10'
+                            : 'border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02] hover:border-[#5D5FEF]/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-mono-num text-xs font-bold text-[#5D5FEF] dark:text-[#C5B5FF]">
+                            {ord.id}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                              ord.status === 'completed'
+                                ? 'bg-emerald-500/15 text-emerald-500'
+                                : ord.status === 'verifying'
+                                ? 'bg-[#5D5FEF]/20 text-[#5D5FEF] dark:text-[#C5B5FF]'
+                                : ord.status === 'rejected'
+                                ? 'bg-rose-500/15 text-rose-500'
+                                : 'bg-amber-500/15 text-amber-500'
+                            }`}
+                          >
+                            {ord.status.replace('_', ' ')}
+                          </span>
+                        </div>
+                        <div className="font-mono-num text-sm font-bold text-[#04020D] dark:text-white">
+                          {ord.fromAmount} {ord.fromCurrency} → {ord.toAmount}{' '}
+                          {ord.toCurrency}
+                        </div>
+                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                          <span>{ord.paymentMethod}</span>
+                          <span>{ord.createdAt}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Right: Selected Order Inspector */}
+                {selectedOrder && (
+                  <div className="lg:col-span-8 grid md:grid-cols-12 gap-4">
+                    <div className="md:col-span-6 space-y-3.5">
+                      <div className="rounded-2xl border border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.03] p-4 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono-num text-xs font-bold text-[#04020D] dark:text-white">
+                            {selectedOrder.id} ({selectedOrder.mode.toUpperCase()})
+                          </span>
+                          <span className="text-xs font-bold text-emerald-500">
+                            Send: {selectedOrder.toAmount} {selectedOrder.toCurrency}
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-slate-500">
+                          Buyer Paid:{' '}
+                          <strong className="text-[#04020D] dark:text-white">
+                            {selectedOrder.fromAmount} {selectedOrder.fromCurrency}
+                          </strong>{' '}
+                          via {selectedOrder.paymentMethod}
+                        </div>
+
+                        <div className="pt-2 border-t border-black/5 dark:border-white/5">
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+                            <span>Buyer Wallet ({selectedOrder.network})</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyWallet(selectedOrder.walletAddress)
+                              }
+                              className="inline-flex items-center gap-1 font-bold text-[#5D5FEF] dark:text-[#C5B5FF] cursor-pointer"
+                            >
+                              {copiedWallet ? (
+                                <>
+                                  <Check className="h-3 w-3" /> Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" /> Copy Wallet
+                                </>
+                              )}
+                            </button>
+                          </div>
+                          <div className="break-all rounded-xl bg-white dark:bg-black/30 p-2.5 font-mono-num text-xs font-semibold text-[#04020D] dark:text-white border border-black/8 dark:border-white/10">
+                            {selectedOrder.walletAddress}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-black/10 dark:border-white/10 p-4 space-y-2.5">
+                        <div className="flex items-center justify-between text-xs font-bold text-[#04020D] dark:text-white">
+                          <span>Uploaded Payment Slip</span>
+                          {selectedOrder.utrNumber && (
+                            <span className="font-mono-num text-[11px] text-emerald-500">
+                              UTR: {selectedOrder.utrNumber}
+                            </span>
+                          )}
+                        </div>
+                        {selectedOrder.proofImage ? (
+                          <img
+                            src={selectedOrder.proofImage}
+                            alt="Buyer Payment Slip"
+                            onClick={() => setLightboxSrc(selectedOrder.proofImage!)}
+                            className="max-h-44 w-full rounded-xl object-contain bg-black/5 dark:bg-black/30 cursor-pointer border border-black/10 dark:border-white/10"
+                          />
+                        ) : (
+                          <div className="rounded-xl bg-black/5 dark:bg-white/[0.03] py-6 text-center text-xs text-slate-400">
+                            Buyer has not uploaded a payment slip yet.
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-2xl border border-black/10 dark:border-white/10 p-4 space-y-3">
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] font-semibold text-slate-500">
+                              Payout TxHash (after sending crypto)
+                            </label>
+                            <button
+                              type="button"
+                              onClick={handleGenerateTxHash}
+                              className="text-[11px] font-semibold text-[#5D5FEF] dark:text-[#C5B5FF] hover:underline cursor-pointer"
+                            >
+                              Generate Demo Hash
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            value={txHashInput}
+                            onChange={(e) => setTxHashInput(e.target.value)}
+                            placeholder="Paste blockchain TxHash..."
+                            className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.03] px-3 py-2 font-mono-num text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleApproveOrder}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-xs font-bold text-white shadow-md cursor-pointer"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          Verify Payment & Mark Successful
+                        </button>
+
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={rejectNote}
+                            onChange={(e) => setRejectNote(e.target.value)}
+                            placeholder="Rejection reason (optional)..."
+                            className="flex-1 rounded-xl border border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.03] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleRejectOrder}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-500 hover:bg-rose-500/20 cursor-pointer"
+                          >
+                            <AlertCircle className="h-3.5 w-3.5" />
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-6">
+                      <OrderChatBox
+                        messages={selectedOrder.messages || []}
+                        currentRole="admin"
+                        onSendMessage={(text, img) =>
+                          onSendChat(selectedOrder.id, 'admin', text, img)
+                        }
+                        onPreviewImage={setLightboxSrc}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {lightboxSrc && (
+        <div
+          onClick={() => setLightboxSrc(null)}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4 cursor-pointer"
+        >
+          <img
+            src={lightboxSrc}
+            alt="Full Slip"
+            className="max-h-[88vh] max-w-full rounded-2xl shadow-2xl"
+          />
+        </div>
+      )}
+    </div>
+  );
+};
