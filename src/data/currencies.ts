@@ -50,12 +50,61 @@ export interface ChatMessage {
   time: string;
 }
 
+export interface UsdtRateTiers {
+  tier1kTo10k: number;
+  tier10kTo50k: number;
+  tier50kTo100k: number;
+  tier100kTo150k: number;
+  tier150kTo200k: number;
+  tierAbove200k: number;
+}
+
+export const DEFAULT_USDT_TIERS: UsdtRateTiers = {
+  tier1kTo10k: 105.65,
+  tier10kTo50k: 105.05,
+  tier50kTo100k: 104.75,
+  tier100kTo150k: 103.45,
+  tier150kTo200k: 103,
+  tierAbove200k: 95.05,
+};
+
+export interface UsdtTierBand {
+  key: keyof UsdtRateTiers;
+  minInr: number;
+  label: string;
+}
+
+/** Ordered descending by threshold so the first matching tier wins. */
+export const USDT_TIER_BANDS: UsdtTierBand[] = [
+  { key: 'tierAbove200k', minInr: 200000, label: '₹2,00,000+' },
+  { key: 'tier150kTo200k', minInr: 150000, label: '₹1,50,000 – ₹1,99,999' },
+  { key: 'tier100kTo150k', minInr: 100000, label: '₹1,00,000 – ₹1,49,999' },
+  { key: 'tier50kTo100k', minInr: 50000, label: '₹50,000 – ₹99,999' },
+  { key: 'tier10kTo50k', minInr: 10000, label: '₹10,000 – ₹49,999' },
+  { key: 'tier1kTo10k', minInr: 0, label: '₹1,000 – ₹9,999' },
+];
+
+export function resolveUsdtInrRate(
+  spendInInr: number,
+  paymentMethodId: string,
+  tiers: UsdtRateTiers = DEFAULT_USDT_TIERS
+): number {
+  const band =
+    USDT_TIER_BANDS.find((b) => spendInInr >= b.minInr) ??
+    USDT_TIER_BANDS[USDT_TIER_BANDS.length - 1];
+  const upiRate = tiers[band.key] ?? DEFAULT_USDT_TIERS[band.key];
+  return paymentMethodId === 'card'
+    ? Number((upiRate * 0.99).toFixed(4))
+    : upiRate;
+}
+
 export interface P2PSettings {
   upiId: string;
   merchantName: string;
   upiQrImage?: string;
   rateBelow2L: number;
   rateAbove2L: number;
+  usdtTiers?: UsdtRateTiers;
   trc20DepositAddress?: string;
   evmDepositAddress?: string;
   btcDepositAddress?: string;
