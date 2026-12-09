@@ -30,6 +30,7 @@ const DEFAULT_SETTINGS: P2PSettings = {
   merchantName: 'SwitchCrypto P2P Desk',
   rateBelow2L: 105,
   rateAbove2L: 95,
+  trc20DepositAddress: 'TKMPRXVwLLESwAm1z4BSzha1V98AkzkNoK',
 };
 
 function isAdminUser(user: User | null): boolean {
