@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Mail, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, X } from 'lucide-react';
 
 interface AuthModalProps {
   mode: 'signin' | 'signup' | null;
   notice?: string;
   onClose: () => void;
-  onSignIn: (email: string, password: string) => Promise<void>;
-  onSignUp: (email: string, password: string) => Promise<void>;
-  onResetPassword: (email: string) => Promise<void>;
+  onGoogleSignIn: () => Promise<void>;
   onSuccess: () => void;
 }
 
@@ -15,74 +13,40 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   mode,
   notice,
   onClose,
-  onSignIn,
-  onSignUp,
-  onResetPassword,
+  onGoogleSignIn,
   onSuccess,
 }) => {
-  const [tab, setTab] = useState<'signin' | 'signup'>(mode || 'signin');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [resetSent, setResetSent] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (mode) {
-      setTab(mode);
       setError('');
-      setResetSent(false);
+      setBusy(false);
     }
   }, [mode]);
 
   if (!mode) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || password.length < 6) return;
+  const handleGoogleClick = async () => {
     setError('');
-    setResetSent(false);
     setBusy(true);
     try {
-      if (tab === 'signin') {
-        await onSignIn(email, password);
-      } else {
-        await onSignUp(email, password);
-      }
-      setPassword('');
+      await onGoogleSignIn();
       onSuccess();
     } catch (err: any) {
       const code = err?.code || '';
-      if (code === 'auth/email-already-in-use') {
-        setError('This email is already registered. Please Sign In instead.');
-      } else if (
-        code === 'auth/invalid-credential' ||
-        code === 'auth/wrong-password' ||
-        code === 'auth/user-not-found'
-      ) {
-        setError('Incorrect email or password. Please check and try again.');
-      } else if (code === 'auth/weak-password') {
-        setError('Password must be at least 6 characters.');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setError('Google sign-in popup was closed. Please try again.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setError('Google Sign-In is not enabled yet. Please contact support.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError('This domain is not authorized for Google Sign-In.');
       } else {
-        setError(err?.message || 'Authentication failed. Please try again.');
+        setError(err?.message || 'Google Sign-In failed. Please try again.');
       }
     } finally {
       setBusy(false);
-    }
-  };
-
-  const handleForgot = async () => {
-    setError('');
-    setResetSent(false);
-    if (!email.trim()) {
-      setError('Enter your email address first to reset your password.');
-      return;
-    }
-    try {
-      await onResetPassword(email);
-      setResetSent(true);
-    } catch (err: any) {
-      setError(err?.message || 'Unable to send reset email.');
     }
   };
 
@@ -92,10 +56,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="font-display text-xl font-bold text-[#04020D] dark:text-white">
-              {tab === 'signin' ? 'Welcome back' : 'Create SwitchCrypto Account'}
+              {mode === 'signup' ? 'Verify with Google' : 'Sign In to SwitchCrypto'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Secure account login • Track your orders & live chats
+              Verified Google accounts only • Track orders &amp; live P2P chat
             </p>
           </div>
           <button
@@ -112,107 +76,55 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F1F2F8] dark:bg-white/[0.05] p-1 mb-5">
-          <button
-            type="button"
-            onClick={() => {
-              setTab('signin');
-              setError('');
-            }}
-            className={`rounded-xl py-2 text-xs font-bold cursor-pointer ${
-              tab === 'signin'
-                ? 'bg-[#5D5FEF] text-white'
-                : 'text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('signup');
-              setError('');
-            }}
-            className={`rounded-xl py-2 text-xs font-bold cursor-pointer ${
-              tab === 'signup'
-                ? 'bg-[#5D5FEF] text-white'
-                : 'text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            Sign Up
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-              Email Address
-            </label>
-            <div className="relative">
-              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full rounded-2xl border border-black/10 dark:border-white/12 bg-[#F7F8FC] dark:bg-white/[0.03] pl-10 pr-4 py-2.5 text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
-              />
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-black/8 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.03] p-4 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+              <span>Real verified Gmail / Google identity (no fake emails)</span>
             </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Password
-              </label>
-              {tab === 'signin' && (
-                <button
-                  type="button"
-                  onClick={handleForgot}
-                  className="text-[11px] font-semibold text-[#5D5FEF] dark:text-[#C5B5FF] hover:underline cursor-pointer"
-                >
-                  Forgot Password?
-                </button>
-              )}
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+              <span>1-click instant sign in — no password needed</span>
             </div>
-            <div className="relative">
-              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="w-full rounded-2xl border border-black/10 dark:border-white/12 bg-[#F7F8FC] dark:bg-white/[0.03] pl-10 pr-4 py-2.5 text-sm text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
-              />
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+              <span>Real-time P2P order history, payment proof &amp; support chat</span>
             </div>
           </div>
 
           {error && <p className="text-xs font-semibold text-rose-500">{error}</p>}
-          {resetSent && (
-            <p className="text-xs font-semibold text-emerald-500">
-              Password reset link sent to {email}!
-            </p>
-          )}
 
           <button
-            type="submit"
+            type="button"
+            onClick={handleGoogleClick}
             disabled={busy}
-            className="w-full rounded-2xl bg-[#5D5FEF] hover:bg-[#6E70FF] disabled:opacity-50 py-3 text-sm font-bold text-white shadow-lg shadow-[#5D5FEF]/30 transition-all cursor-pointer"
+            className="flex w-full items-center justify-center gap-3 rounded-2xl border border-black/15 dark:border-white/15 bg-white hover:bg-slate-50 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] disabled:opacity-50 py-3.5 text-sm font-bold text-[#04020D] dark:text-white shadow-lg transition-all cursor-pointer"
           >
-            {busy
-              ? 'Please wait...'
-              : tab === 'signin'
-              ? 'Sign In & Continue'
-              : 'Create Account & Continue'}
+            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.29A7.19 7.19 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.61H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.1z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.94 1.19 15.23 0 12 0 7.31 0 3.25 2.69 1.28 6.61l4 3.1C6.23 6.87 8.88 4.76 12 4.76z"
+              />
+            </svg>
+            {busy ? 'Connecting to Google...' : 'Continue with Google'}
           </button>
-        </form>
+        </div>
 
-        <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+        <div className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-          Protected by 256-bit TLS & Encrypted Session Security
+          Protected by 256-bit TLS &amp; Google OAuth Verification
         </div>
       </div>
     </div>
