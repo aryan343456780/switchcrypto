@@ -1,0 +1,51 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedInUser() {
+      return request.auth != null
+        && (
+          request.auth.token.firebase.sign_in_provider == 'google.com'
+          || request.auth.token.firebase.sign_in_provider == 'password'
+        );
+    }
+
+    function isAdmin() {
+      return isSignedInUser()
+        && request.auth.token.email == 'aryan343456780@gmail.com';
+    }
+
+    match /p2p_admin/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /p2p_settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /p2p_orders/{orderId} {
+      allow read: if isAdmin() || (isSignedInUser() && resource.data.buyerUid == request.auth.uid);
+
+      allow create: if isAdmin() || (
+        isSignedInUser()
+        && request.resource.data.buyerUid == request.auth.uid
+        && request.resource.data.status == 'awaiting_payment'
+      );
+
+      allow update: if isAdmin() || (
+        isSignedInUser()
+        && resource.data.buyerUid == request.auth.uid
+        && request.resource.data.buyerUid == resource.data.buyerUid
+        && request.resource.data.fromAmount == resource.data.fromAmount
+        && request.resource.data.toAmount == resource.data.toAmount
+        && request.resource.data.rate == resource.data.rate
+        && request.resource.data.txHash == resource.data.txHash
+        && request.resource.data.status in ['awaiting_payment', 'verifying']
+        && resource.data.status != 'completed'
+      );
+
+      allow delete: if isAdmin();
+    }
+  }
+}
