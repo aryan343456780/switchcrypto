@@ -40,11 +40,21 @@ export type OrderStatus =
   | 'awaiting_payment'
   | 'verifying'
   | 'completed'
-  | 'rejected';
+  | 'rejected'
+  | 'cancelled'
+  | 'appealed';
+
+export type EscrowStatus =
+  | 'not_locked'
+  | 'escrow_held'
+  | 'dispute_review'
+  | 'escrow_released'
+  | 'escrow_refunded'
+  | 'cancelled';
 
 export interface ChatMessage {
   id: string;
-  sender: 'user' | 'admin' | 'system';
+  sender: 'user' | 'admin' | 'escrow' | 'system';
   text: string;
   image?: string;
   time: string;
@@ -127,6 +137,12 @@ export interface OrderRecord {
   utrNumber?: string;
   proofImage?: string;
   adminNote?: string;
+  escrowStatus?: EscrowStatus;
+  escrowNote?: string;
+  paidAtMs?: number;
+  appealReason?: string;
+  appealedAtMs?: number;
+  cancelReason?: string;
   buyerUid?: string;
   createdAtMs?: number;
   createdAt: string;
