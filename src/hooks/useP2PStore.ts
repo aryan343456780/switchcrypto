@@ -13,6 +13,7 @@ import {
 import {
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -150,6 +151,8 @@ export function useP2PStore() {
     const payload: OrderRecord = {
       ...order,
       buyerUid: current.uid,
+      buyerEmail: current.email || '',
+      buyerName: current.displayName || '',
       createdAtMs: Date.now(),
       txHash: order.txHash || '',
     };
@@ -338,6 +341,10 @@ export function useP2PStore() {
     [orders]
   );
 
+  const deleteOrder = useCallback(async (orderId: string) => {
+    await deleteDoc(doc(db, 'p2p_orders', orderId));
+  }, []);
+
   const updateSettings = useCallback(async (nextSettings: P2PSettings) => {
     const clean = JSON.parse(JSON.stringify(nextSettings)) as P2PSettings;
     await setDoc(doc(db, 'p2p_settings', 'config'), clean, { merge: true });
@@ -388,6 +395,7 @@ export function useP2PStore() {
     sendChatMessage,
     updateEscrowControl,
     updateOrderStatus,
+    deleteOrder,
     updateSettings,
     userGoogleSignIn,
     userSignIn,
