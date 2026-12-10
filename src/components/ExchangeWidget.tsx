@@ -20,6 +20,7 @@ import {
   type PaymentMethod,
   USDT_TIER_BANDS,
   type UsdtRateTiers,
+  resolveNetworkFeeUsd,
   resolveUsdtInrRate,
 } from '../data/currencies';
 import { CurrencyIcon } from './CurrencyIcon';
@@ -149,8 +150,15 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
   );
 
   const calculation = useMemo(() => {
-    const serviceFeePct = mode === 'swap' ? 0.85 : activePayment.feePercent;
-    const netFeeUsd = mode === 'sell' ? 0.5 : receiveCrypto.networkFeeUsd;
+    const serviceFeePct = 0;
+    const netFeeUsd =
+      mode === 'sell'
+        ? 0
+        : resolveNetworkFeeUsd(
+            selectedNetwork,
+            receiveCrypto.symbol,
+            receiveCrypto.networkFeeUsd
+          );
 
     if (mode === 'buy') {
       const isUsdtTiered =
@@ -259,7 +267,7 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
           fromAmount: sellQty,
           toAmount: payoutFiat,
           feeUsd: feeFiat / effectiveFiatRate,
-          networkFeeUsd: 0.5,
+          networkFeeUsd: 0,
           unitRate: fiatPricePerCoin,
           isUsdtUpi: false,
           isUsdtUpiBulk: false,
@@ -278,7 +286,7 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
           fromAmount: sellQty,
           toAmount: wantFiat,
           feeUsd: feeFiat / effectiveFiatRate,
-          networkFeeUsd: 0.5,
+          networkFeeUsd: 0,
           unitRate: fiatPricePerCoin,
           isUsdtUpi: false,
           isUsdtUpiBulk: false,
@@ -298,13 +306,13 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
       const sendQty = Math.max(0, parseFloat(fromInput) || 0);
       const sendUsd = sendQty * swapFromAsset.priceUsd;
       const feeUsd = sendUsd * (serviceFeePct / 100);
-      const netUsd = Math.max(0, sendUsd - feeUsd - swapToAsset.networkFeeUsd);
+      const netUsd = Math.max(0, sendUsd - feeUsd - netFeeUsd);
       const receiveQty = swapToAsset.priceUsd > 0 ? netUsd / swapToAsset.priceUsd : 0;
       return {
         fromAmount: sendQty,
         toAmount: receiveQty,
         feeUsd,
-        networkFeeUsd: swapToAsset.networkFeeUsd,
+        networkFeeUsd: netFeeUsd,
         unitRate: crossRate,
         isUsdtUpi: false,
         isUsdtUpiBulk: false,
@@ -316,14 +324,14 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
     } else {
       const wantQty = Math.max(0, parseFloat(toInput) || 0);
       const wantUsd = wantQty * swapToAsset.priceUsd;
-      const sendUsd = (wantUsd + swapToAsset.networkFeeUsd) / (1 - serviceFeePct / 100);
+      const sendUsd = (wantUsd + netFeeUsd) / (1 - serviceFeePct / 100);
       const sendQty = swapFromAsset.priceUsd > 0 ? sendUsd / swapFromAsset.priceUsd : 0;
       const feeUsd = sendUsd * (serviceFeePct / 100);
       return {
         fromAmount: sendQty,
         toAmount: wantQty,
         feeUsd,
-        networkFeeUsd: swapToAsset.networkFeeUsd,
+        networkFeeUsd: netFeeUsd,
         unitRate: crossRate,
         isUsdtUpi: false,
         isUsdtUpiBulk: false,
@@ -347,6 +355,7 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
     toInput,
     isEditingTo,
     receiveCrypto,
+    selectedNetwork,
   ]);
 
   const formatAmount = (val: number, isFiat: boolean) => {
@@ -556,8 +565,8 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
           <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
             <span>You Get (Estimated)</span>
             {mode !== 'sell' && receiveCrypto.networks.length > 1 && (
-              <div className="flex items-center gap-1">
-                {receiveCrypto.networks.slice(0, 3).map((net) => (
+              <div className="flex flex-wrap items-center justify-end gap-1">
+                {receiveCrypto.networks.map((net) => (
                   <button
                     key={net}
                     type="button"
@@ -654,8 +663,8 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
                     <span className="text-xs font-bold text-[#04020D] dark:text-white leading-tight">
                       {pm.name}
                     </span>
-                    <span className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-                      {pm.feePercent}% fee
+                    <span className="mt-0.5 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                      0% service fee
                     </span>
                   </button>
                 );
@@ -684,8 +693,8 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
                       <span className="text-xs font-bold text-[#04020D] dark:text-white leading-tight">
                         {pm.name}
                       </span>
-                      <span className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-                        {pm.feePercent}% fee
+                      <span className="mt-0.5 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+                        0% service fee
                       </span>
                     </button>
                   );
@@ -707,7 +716,7 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
               Transparent Fee Summary
             </span>
             <span className="flex items-center gap-1 font-mono-num text-[11px]">
-              Total fees ~${(calculation.feeUsd + calculation.networkFeeUsd).toFixed(2)}
+              Network fee ~${calculation.networkFeeUsd.toFixed(2)}
               <ChevronDown
                 className={`h-3.5 w-3.5 transition-transform ${
                   showBreakdown ? 'rotate-180' : ''
@@ -719,14 +728,9 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
           {showBreakdown && (
             <div className="mt-2.5 space-y-1.5 border-t border-black/5 dark:border-white/5 pt-2.5 text-xs">
               <div className="flex justify-between text-slate-500 dark:text-slate-400">
-                <span>Service & Processing Fee</span>
-                <span className="font-mono-num text-slate-800 dark:text-slate-200">
-                  ${calculation.feeUsd.toFixed(2)} (
-                  {mode === 'swap' ? '0.85%' : `${activePayment.feePercent}%`})
+                <span>
+                  Blockchain Network Fee ({mode === 'sell' ? 'Fiat Payout' : selectedNetwork})
                 </span>
-              </div>
-              <div className="flex justify-between text-slate-500 dark:text-slate-400">
-                <span>Blockchain Network Fee</span>
                 <span className="font-mono-num text-slate-800 dark:text-slate-200">
                   ${calculation.networkFeeUsd.toFixed(2)}
                 </span>
