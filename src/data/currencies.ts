@@ -142,6 +142,13 @@ export interface P2PSettings {
   upiId: string;
   merchantName: string;
   upiQrImage?: string;
+  cardPaymentLink?: string;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
+  bankIfscOrBic?: string;
+  sepaIban?: string;
+  sepaBic?: string;
   rateBelow2L: number;
   rateAbove2L: number;
   usdtTiers?: UsdtRateTiers;
@@ -159,6 +166,7 @@ export interface OrderRecord {
   toCurrency: string;
   network?: string;
   paymentMethod?: string;
+  paymentMethodId?: PaymentMethod['id'] | 'swap';
   walletAddress: string;
   feeUsd: number;
   rate: number;
