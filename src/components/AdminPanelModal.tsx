@@ -573,6 +573,126 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               />
             </div>
 
+            <div className="rounded-2xl border border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02] p-4 space-y-3">
+              <div className="text-xs font-bold text-[#04020D] dark:text-white">
+                Card, Apple Pay, Google Pay, SEPA &amp; Bank Wire Settlement Details
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Card / Apple Pay / Google Pay Checkout Link (Optional URL)
+                </label>
+                <input
+                  type="url"
+                  value={formSettings.cardPaymentLink ?? ''}
+                  onChange={(e) =>
+                    setFormSettings((s) => ({
+                      ...s,
+                      cardPaymentLink: e.target.value,
+                    }))
+                  }
+                  placeholder="https://pay.example.com/checkout (optional)"
+                  className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    Bank Name (Wire / Local)
+                  </label>
+                  <input
+                    type="text"
+                    value={formSettings.bankName ?? ''}
+                    onChange={(e) =>
+                      setFormSettings((s) => ({ ...s, bankName: e.target.value }))
+                    }
+                    placeholder="Partner Escrow Settlement Bank"
+                    className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    Account Holder Name
+                  </label>
+                  <input
+                    type="text"
+                    value={formSettings.bankAccountName ?? ''}
+                    onChange={(e) =>
+                      setFormSettings((s) => ({
+                        ...s,
+                        bankAccountName: e.target.value,
+                      }))
+                    }
+                    placeholder="SwitchCrypto P2P Desk"
+                    className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    Bank Account Number
+                  </label>
+                  <input
+                    type="text"
+                    value={formSettings.bankAccountNumber ?? ''}
+                    onChange={(e) =>
+                      setFormSettings((s) => ({
+                        ...s,
+                        bankAccountNumber: e.target.value,
+                      }))
+                    }
+                    placeholder="50200084192045"
+                    className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 font-mono-num text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    IFSC / SWIFT Code
+                  </label>
+                  <input
+                    type="text"
+                    value={formSettings.bankIfscOrBic ?? ''}
+                    onChange={(e) =>
+                      setFormSettings((s) => ({
+                        ...s,
+                        bankIfscOrBic: e.target.value,
+                      }))
+                    }
+                    placeholder="HDFC0000240"
+                    className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 font-mono-num text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    SEPA IBAN
+                  </label>
+                  <input
+                    type="text"
+                    value={formSettings.sepaIban ?? ''}
+                    onChange={(e) =>
+                      setFormSettings((s) => ({ ...s, sepaIban: e.target.value }))
+                    }
+                    placeholder="DE89 3704 0044 0532 0130 00"
+                    className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 font-mono-num text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    SEPA BIC / SWIFT
+                  </label>
+                  <input
+                    type="text"
+                    value={formSettings.sepaBic ?? ''}
+                    onChange={(e) =>
+                      setFormSettings((s) => ({ ...s, sepaBic: e.target.value }))
+                    }
+                    placeholder="COBADEFFXXX"
+                    className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 font-mono-num text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                  />
+                </div>
+              </div>
+            </div>
+
             {saveError && (
               <p className="text-xs font-semibold text-rose-500">{saveError}</p>
             )}

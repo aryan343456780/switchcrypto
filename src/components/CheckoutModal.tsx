@@ -4,21 +4,44 @@ import {
   AlertCircle,
   ArrowLeft,
   Ban,
+  Building2,
   Check,
   CheckCircle2,
   Clock,
   Copy,
+  CreditCard,
+  ExternalLink,
   FileCheck2,
   Gavel,
   Loader2,
   Lock,
+  MessageSquare,
   QrCode,
   ShieldCheck,
+  Smartphone,
   Upload,
   Wallet,
   X,
 } from 'lucide-react';
-import type { EscrowStatus, OrderRecord, P2PSettings } from '../data/currencies';
+import type {
+  EscrowStatus,
+  OrderRecord,
+  P2PSettings,
+  PaymentMethod,
+} from '../data/currencies';
+
+function resolveOrderPaymentId(order: OrderRecord): PaymentMethod['id'] {
+  if (order.paymentMethodId && order.paymentMethodId !== 'swap') {
+    return order.paymentMethodId;
+  }
+  const name = (order.paymentMethod || '').toLowerCase();
+  if (name.includes('upi')) return 'upi';
+  if (name.includes('apple')) return 'apple_pay';
+  if (name.includes('google')) return 'google_pay';
+  if (name.includes('sepa')) return 'sepa';
+  if (name.includes('bank') || name.includes('wire')) return 'bank_wire';
+  return 'card';
+}
 import { compressImageFile } from '../utils/imageUtils';
 import type { CheckoutDraft } from './ExchangeWidget';
 import { OrderChatBox } from './OrderChatBox';
@@ -130,12 +153,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return evmAddress;
   };
 
+  const buyPaymentId = activeOrder ? resolveOrderPaymentId(activeOrder) : 'card';
+  const isUpiBuy = activeOrder?.mode === 'buy' && buyPaymentId === 'upi';
+
   const hasCustomUploadedQr = Boolean(
     settings.upiQrImage && settings.upiQrImage !== '/upi-qr.jpg'
   );
 
   const upiPayUri =
-    activeOrder?.mode === 'buy'
+    isUpiBuy && activeOrder
       ? `upi://pay?pa=${encodeURIComponent(settings.upiId.trim()).replace(
           /%40/g,
           '@'
@@ -146,9 +172,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         )}`
       : '';
 
-  // Generate scannable QR for UPI (buy, with exact order amount) or Crypto Deposit Address (sell/swap)
+  // Generate scannable QR only for UPI Buy orders or Crypto Deposit Address (Sell / Swap)
   useEffect(() => {
     if (!activeOrder) return;
+    if (activeOrder.mode === 'buy' && !isUpiBuy) {
+      setQrDataUrl('');
+      return;
+    }
     const qrPayload =
       activeOrder.mode === 'buy'
         ? upiPayUri
@@ -160,6 +190,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   }, [
     activeOrder?.id,
     activeOrder?.mode,
+    isUpiBuy,
     upiPayUri,
     trc20Address,
     evmAddress,
@@ -228,6 +259,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           toCurrency: draft.toCode,
           network: draft.network,
           paymentMethod: draft.paymentMethod?.name || 'Crypto Swap',
+          paymentMethodId: draft.paymentMethod?.id || 'swap',
           walletAddress:
             draft.mode === 'sell'
               ? isUpiPayout
@@ -772,11 +804,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                 )}
 
-                {/* Merchant Payment Instructions */}
+                {/* Merchant Payment Instructions (Method-Specific for All 6 Methods) */}
                 <div className="rounded-2xl border border-black/10 dark:border-white/10 p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-[#04020D] dark:text-white flex items-center gap-1.5">
-                      <QrCode className="h-4 w-4 text-[#5D5FEF]" />
+                      {activeOrder.mode !== 'buy' || buyPaymentId === 'upi' ? (
+                        <QrCode className="h-4 w-4 text-[#5D5FEF]" />
+                      ) : buyPaymentId === 'sepa' || buyPaymentId === 'bank_wire' ? (
+                        <Building2 className="h-4 w-4 text-[#5D5FEF]" />
+                      ) : buyPaymentId === 'apple_pay' || buyPaymentId === 'google_pay' ? (
+                        <Smartphone className="h-4 w-4 text-[#5D5FEF]" />
+                      ) : (
+                        <CreditCard className="h-4 w-4 text-[#5D5FEF]" />
+                      )}
                       {activeOrder.mode === 'buy'
                         ? `Step 1: Pay ${activeOrder.fromAmount} ${activeOrder.fromCurrency}`
                         : `Step 1: Send ${activeOrder.fromAmount} ${activeOrder.fromCurrency}`}
@@ -786,7 +826,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </span>
                   </div>
 
-                  {activeOrder.mode === 'buy' ? (
+                  {activeOrder.mode === 'buy' && buyPaymentId === 'upi' ? (
                     <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl bg-[#F7F8FC] dark:bg-white/[0.03] p-3 border border-black/5 dark:border-white/8">
                       {(hasCustomUploadedQr ? settings.upiQrImage : qrDataUrl) ? (
                         <img
@@ -853,6 +893,182 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           )}
                         </div>
                       </div>
+                    </div>
+                  ) : activeOrder.mode === 'buy' &&
+                    (buyPaymentId === 'card' ||
+                      buyPaymentId === 'apple_pay' ||
+                      buyPaymentId === 'google_pay') ? (
+                    <div className="rounded-2xl bg-[#F7F8FC] dark:bg-white/[0.03] p-4 border border-black/5 dark:border-white/8 space-y-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#5D5FEF]/15 text-[#5D5FEF]">
+                            {buyPaymentId === 'card' ? (
+                              <CreditCard className="h-4 w-4" />
+                            ) : (
+                              <Smartphone className="h-4 w-4" />
+                            )}
+                          </span>
+                          <div>
+                            <div className="font-bold text-[#04020D] dark:text-white">
+                              {buyPaymentId === 'apple_pay'
+                                ? 'Apple Pay Express Checkout'
+                                : buyPaymentId === 'google_pay'
+                                ? 'Google Pay Express Checkout'
+                                : 'Visa / Mastercard 3D Secure Desk'}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              Merchant: {settings.merchantName}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono-num text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                          {activeOrder.fromAmount} {activeOrder.fromCurrency}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-black/30 px-3 py-2 border border-black/8 dark:border-white/10">
+                        <div>
+                          <div className="text-[10px] text-slate-500">
+                            Order Payment Reference
+                          </div>
+                          <div className="font-mono-num font-bold text-[#04020D] dark:text-white">
+                            {activeOrder.id}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copyText('ordref', activeOrder.id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#5D5FEF]/10 px-2.5 py-1 text-[11px] font-bold text-[#5D5FEF] dark:text-[#C5B5FF] cursor-pointer"
+                        >
+                          {copiedKey === 'ordref' ? 'Copied' : 'Copy Ref'}
+                        </button>
+                      </div>
+
+                      {settings.cardPaymentLink ? (
+                        <a
+                          href={settings.cardPaymentLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#5D5FEF] hover:bg-[#6E70FF] py-2.5 text-xs font-bold text-white shadow-md transition-colors"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Open {activeOrder.paymentMethod} Checkout ({activeOrder.fromAmount}{' '}
+                          {activeOrder.fromCurrency})
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSendChat(
+                              activeOrder.id,
+                              'user',
+                              `Please send the ${activeOrder.paymentMethod} payment link for ${activeOrder.fromAmount} ${activeOrder.fromCurrency} (Order ${activeOrder.id}).`
+                            )
+                          }
+                          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#5D5FEF] hover:bg-[#6E70FF] py-2.5 text-xs font-bold text-white shadow-md transition-colors cursor-pointer"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          Request {activeOrder.paymentMethod} Payment Link in Live Chat
+                        </button>
+                      )}
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Complete your {activeOrder.paymentMethod} payment using the checkout link shared by the Seller Desk, then upload your payment receipt screenshot below.
+                      </p>
+                    </div>
+                  ) : activeOrder.mode === 'buy' &&
+                    (buyPaymentId === 'sepa' || buyPaymentId === 'bank_wire') ? (
+                    <div className="rounded-2xl bg-[#F7F8FC] dark:bg-white/[0.03] p-4 border border-black/5 dark:border-white/8 space-y-2.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-[#04020D] dark:text-white">
+                          <Building2 className="h-4 w-4 text-[#5D5FEF]" />
+                          {buyPaymentId === 'sepa'
+                            ? 'SEPA Instant Bank Transfer Details'
+                            : 'Bank Wire / Local Transfer Details'}
+                        </span>
+                        <span className="font-mono-num font-bold text-emerald-600 dark:text-emerald-400">
+                          {activeOrder.fromAmount} {activeOrder.fromCurrency}
+                        </span>
+                      </div>
+
+                      {(buyPaymentId === 'sepa'
+                        ? [
+                            {
+                              key: 'ben',
+                              label: 'Beneficiary Name',
+                              value: settings.bankAccountName || settings.merchantName,
+                            },
+                            {
+                              key: 'iban',
+                              label: 'SEPA IBAN',
+                              value: settings.sepaIban || 'DE89 3704 0044 0532 0130 00',
+                            },
+                            {
+                              key: 'bic',
+                              label: 'BIC / SWIFT',
+                              value: settings.sepaBic || 'COBADEFFXXX',
+                            },
+                            {
+                              key: 'ref',
+                              label: 'Transfer Reference (Required)',
+                              value: activeOrder.id,
+                            },
+                          ]
+                        : [
+                            {
+                              key: 'bank',
+                              label: 'Bank Name',
+                              value: settings.bankName || 'Partner Escrow Settlement Bank',
+                            },
+                            {
+                              key: 'holder',
+                              label: 'Account Holder',
+                              value: settings.bankAccountName || settings.merchantName,
+                            },
+                            {
+                              key: 'acc',
+                              label: 'Account Number',
+                              value: settings.bankAccountNumber || '50200084192045',
+                            },
+                            {
+                              key: 'ifsc',
+                              label: 'IFSC / SWIFT Code',
+                              value: settings.bankIfscOrBic || 'HDFC0000240',
+                            },
+                            {
+                              key: 'ref',
+                              label: 'Transfer Reference (Required)',
+                              value: activeOrder.id,
+                            },
+                          ]
+                      ).map((row) => (
+                        <div
+                          key={row.key}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-black/30 px-3 py-1.5 border border-black/8 dark:border-white/10"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[10px] text-slate-500">{row.label}</div>
+                            <div className="truncate font-mono-num font-semibold text-[#04020D] dark:text-white">
+                              {row.value}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => copyText(row.key, row.value)}
+                            className="shrink-0 text-[#5D5FEF] dark:text-[#C5B5FF] font-bold cursor-pointer"
+                          >
+                            {copiedKey === row.key ? (
+                              <Check className="h-3.5 w-3.5" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      ))}
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Transfer exact amount with reference <strong>{activeOrder.id}</strong> and upload the transfer confirmation slip below.
+                      </p>
                     </div>
                   ) : (
                     <div className="flex flex-col sm:flex-row items-center gap-4 rounded-2xl bg-[#F7F8FC] dark:bg-white/[0.03] p-3 border border-black/5 dark:border-white/8">
@@ -942,7 +1158,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           Click to upload payment screenshot
                         </div>
                         <div className="text-[11px] text-slate-400">
-                          PNG, JPG or Screenshot from GPay / PhonePe / Paytm
+                          {activeOrder.mode !== 'buy'
+                            ? 'PNG, JPG or blockchain transfer confirmation screenshot'
+                            : buyPaymentId === 'upi'
+                            ? 'PNG, JPG or Screenshot from GPay / PhonePe / Paytm'
+                            : buyPaymentId === 'sepa' || buyPaymentId === 'bank_wire'
+                            ? 'PNG, JPG or Bank Transfer / SEPA receipt screenshot'
+                            : `PNG, JPG or ${activeOrder.paymentMethod} payment confirmation receipt`}
                         </div>
                       </div>
                     )}
@@ -950,7 +1172,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                      UTR / Reference Number (Optional but recommended)
+                      {buyPaymentId === 'upi'
+                        ? 'UTR / UPI Reference Number (Optional but recommended)'
+                        : buyPaymentId === 'sepa' || buyPaymentId === 'bank_wire'
+                        ? 'Bank Transfer Reference / UTR / Wire ID (Optional)'
+                        : 'Payment Authorization / Transaction Ref ID (Optional)'}
                     </label>
                     <input
                       type="text"
