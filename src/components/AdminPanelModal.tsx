@@ -7,12 +7,14 @@ import {
   Copy,
   KeyRound,
   LogOut,
+  Mail,
   QrCode,
   Save,
   Settings,
   ShieldCheck,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -43,6 +45,7 @@ interface AdminPanelModalProps {
     txHash?: string,
     adminNote?: string
   ) => Promise<void>;
+  onDeleteOrder: (orderId: string) => Promise<void>;
   onUpdateEscrow: (
     orderId: string,
     escrowStatus: EscrowStatus,
@@ -69,6 +72,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onAdminResetPassword,
   onAdminSignOut,
   onUpdateStatus,
+  onDeleteOrder,
   onUpdateEscrow,
   onSendChat,
   onSaveSettings,
@@ -80,12 +84,16 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [authBusy, setAuthBusy] = useState(false);
 
   const [tab, setTab] = useState<'orders' | 'settings'>('orders');
+  const [viewMode, setViewMode] = useState<'orders' | 'customers'>('orders');
+  const [selectedCustomerKey, setSelectedCustomerKey] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | OrderStatus>('all');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [txHashInput, setTxHashInput] = useState('');
   const [rejectNote, setRejectNote] = useState('');
   const [escrowMessageInput, setEscrowMessageInput] = useState('');
   const [escrowBusy, setEscrowBusy] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [copiedWallet, setCopiedWallet] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [formSettings, setFormSettings] = useState<P2PSettings>(settings);
@@ -101,6 +109,47 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     return orders.filter((o) => o.status === filter);
   }, [orders, filter]);
 
+  const customerGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        label: string;
+        subLabel: string;
+        orders: OrderRecord[];
+        pendingCount: number;
+        completedCount: number;
+      }
+    >();
+    for (const ord of orders) {
+      const key = ord.buyerEmail?.trim() || ord.buyerUid || 'guest';
+      const existing = map.get(key);
+      const isPending =
+        ord.status === 'awaiting_payment' ||
+        ord.status === 'verifying' ||
+        ord.status === 'appealed' ||
+        ord.status === 'rejected';
+      const isDone = ord.status === 'completed';
+      if (existing) {
+        existing.orders.push(ord);
+        if (isPending) existing.pendingCount += 1;
+        if (isDone) existing.completedCount += 1;
+      } else {
+        map.set(key, {
+          key,
+          label: ord.buyerEmail?.trim() || `User ${ord.buyerUid?.slice(0, 8) || 'Guest'}`,
+          subLabel: ord.buyerName?.trim() || (ord.buyerUid ? `UID: ${ord.buyerUid.slice(0, 10)}` : ''),
+          orders: [ord],
+          pendingCount: isPending ? 1 : 0,
+          completedCount: isDone ? 1 : 0,
+        });
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => (b.orders[0]?.createdAtMs || 0) - (a.orders[0]?.createdAtMs || 0)
+    );
+  }, [orders]);
+
   const selectedOrder = useMemo(() => {
     return (
       orders.find((o) => o.id === selectedOrderId) ||
@@ -114,6 +163,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     if (selectedOrder) {
       setTxHashInput(selectedOrder.txHash || '');
       setRejectNote(selectedOrder.adminNote || '');
+      setConfirmDeleteId(null);
     }
   }, [selectedOrder?.id]);
 
@@ -716,29 +766,56 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           <div className="mt-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">
-                {(
-                  [
-                    { key: 'all', label: `All (${orders.length})` },
-                    { key: 'verifying', label: `Needs Review (${verifyingCount})` },
-                    { key: 'appealed', label: `Appeals (${appealedCount})` },
-                    { key: 'awaiting_payment', label: 'Awaiting Payment' },
-                    { key: 'completed', label: `Completed (${completedCount})` },
-                    { key: 'cancelled', label: 'Cancelled' },
-                    { key: 'rejected', label: 'Rejected' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.key}
-                    onClick={() => setFilter(item.key)}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
-                      filter === item.key
-                        ? 'bg-[#5D5FEF] text-white'
-                        : 'border border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                {viewMode === 'orders' &&
+                  (
+                    [
+                      { key: 'all', label: `All (${orders.length})` },
+                      { key: 'verifying', label: `Needs Review (${verifyingCount})` },
+                      { key: 'appealed', label: `Appeals (${appealedCount})` },
+                      { key: 'awaiting_payment', label: 'Awaiting Payment' },
+                      { key: 'completed', label: `Completed (${completedCount})` },
+                      { key: 'cancelled', label: 'Cancelled' },
+                      { key: 'rejected', label: 'Rejected' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.key}
+                      onClick={() => setFilter(item.key)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                        filter === item.key
+                          ? 'bg-[#5D5FEF] text-white'
+                          : 'border border-black/10 dark:border-white/10 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+              </div>
+
+              <div className="inline-flex rounded-xl border border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.04] p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('orders')}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                    viewMode === 'orders'
+                      ? 'bg-[#5D5FEF] text-white'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  All Orders ({orders.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('customers')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                    viewMode === 'customers'
+                      ? 'bg-[#5D5FEF] text-white'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  By Customer ({customerGroups.length})
+                </button>
               </div>
             </div>
 
@@ -754,54 +831,146 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
             ) : (
               <div className="grid lg:grid-cols-12 gap-5">
-                {/* Left: Orders Queue */}
-                <div className="lg:col-span-4 max-h-[540px] overflow-y-auto space-y-2.5 pr-1">
-                  {filteredOrders.map((ord) => {
-                    const active = selectedOrder?.id === ord.id;
-                    return (
-                      <button
-                        key={ord.id}
-                        type="button"
-                        onClick={() => setSelectedOrderId(ord.id)}
-                        className={`w-full text-left rounded-2xl border p-3.5 transition-all cursor-pointer ${
-                          active
-                            ? 'border-[#5D5FEF] bg-[#5D5FEF]/10'
-                            : 'border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02] hover:border-[#5D5FEF]/40'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-mono-num text-xs font-bold text-[#5D5FEF] dark:text-[#C5B5FF]">
-                            {ord.id}
-                          </span>
-                          <span
-                            className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                              ord.status === 'completed'
-                                ? 'bg-emerald-500/15 text-emerald-500'
-                                : ord.status === 'verifying'
-                                ? 'bg-[#5D5FEF]/20 text-[#5D5FEF] dark:text-[#C5B5FF]'
-                                : ord.status === 'appealed'
-                                ? 'bg-orange-500/20 text-orange-500'
-                                : ord.status === 'cancelled'
-                                ? 'bg-slate-500/15 text-slate-400'
-                                : ord.status === 'rejected'
-                                ? 'bg-rose-500/15 text-rose-500'
-                                : 'bg-amber-500/15 text-amber-500'
+                {/* Left: Orders Queue or Grouped By Customer History */}
+                <div className="lg:col-span-4 max-h-[580px] overflow-y-auto space-y-2.5 pr-1">
+                  {viewMode === 'customers'
+                    ? customerGroups.map((group) => {
+                        const isExpanded =
+                          (selectedCustomerKey ?? customerGroups[0]?.key) === group.key;
+                        return (
+                          <div
+                            key={group.key}
+                            className={`rounded-2xl border transition-all ${
+                              isExpanded
+                                ? 'border-[#5D5FEF]/60 bg-[#5D5FEF]/5'
+                                : 'border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02]'
                             }`}
                           >
-                            {ord.status.replace('_', ' ')}
-                          </span>
-                        </div>
-                        <div className="font-mono-num text-sm font-bold text-[#04020D] dark:text-white">
-                          {ord.fromAmount} {ord.fromCurrency} → {ord.toAmount}{' '}
-                          {ord.toCurrency}
-                        </div>
-                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-                          <span>{ord.paymentMethod}</span>
-                          <span>{ord.createdAt}</span>
-                        </div>
-                      </button>
-                    );
-                  })}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCustomerKey(group.key);
+                                if (group.orders[0]) {
+                                  setSelectedOrderId(group.orders[0].id);
+                                }
+                              }}
+                              className="w-full p-3.5 text-left cursor-pointer"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#04020D] dark:text-white truncate">
+                                  <Mail className="h-3.5 w-3.5 shrink-0 text-[#5D5FEF]" />
+                                  <span className="truncate">{group.label}</span>
+                                </span>
+                                <span className="shrink-0 rounded-full bg-[#5D5FEF] px-2 py-0.5 text-[10px] font-bold text-white">
+                                  {group.orders.length}{' '}
+                                  {group.orders.length === 1 ? 'order' : 'orders'}
+                                </span>
+                              </div>
+                              <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                                <span>
+                                  {group.pendingCount > 0
+                                    ? `${group.pendingCount} active`
+                                    : `${group.completedCount} completed`}
+                                </span>
+                                <span>Latest: {group.orders[0]?.createdAt}</span>
+                              </div>
+                            </button>
+
+                            {isExpanded && (
+                              <div className="border-t border-black/8 dark:border-white/8 px-2.5 py-2 space-y-1.5">
+                                {group.orders.map((ord) => {
+                                  const active = selectedOrder?.id === ord.id;
+                                  return (
+                                    <button
+                                      key={ord.id}
+                                      type="button"
+                                      onClick={() => setSelectedOrderId(ord.id)}
+                                      className={`w-full text-left rounded-xl border px-3 py-2 text-xs transition-colors cursor-pointer ${
+                                        active
+                                          ? 'border-[#5D5FEF] bg-[#5D5FEF]/15'
+                                          : 'border-black/8 dark:border-white/8 bg-white dark:bg-[#131220] hover:border-[#5D5FEF]/40'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <span className="font-mono-num font-bold text-[#5D5FEF] dark:text-[#C5B5FF]">
+                                          {ord.id}
+                                        </span>
+                                        <span className="text-[10px] font-bold uppercase text-slate-500">
+                                          {ord.status.replace('_', ' ')}
+                                        </span>
+                                      </div>
+                                      <div className="mt-0.5 flex items-center justify-between font-mono-num font-semibold text-[#04020D] dark:text-white">
+                                        <span>
+                                          {ord.fromAmount} {ord.fromCurrency} → {ord.toAmount}{' '}
+                                          {ord.toCurrency}
+                                        </span>
+                                        <span className="text-[10px] text-slate-400">
+                                          {ord.createdAt}
+                                        </span>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    : filteredOrders.map((ord) => {
+                        const active = selectedOrder?.id === ord.id;
+                        return (
+                          <button
+                            key={ord.id}
+                            type="button"
+                            onClick={() => setSelectedOrderId(ord.id)}
+                            className={`w-full text-left rounded-2xl border p-3.5 transition-all cursor-pointer ${
+                              active
+                                ? 'border-[#5D5FEF] bg-[#5D5FEF]/10'
+                                : 'border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02] hover:border-[#5D5FEF]/40'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="font-mono-num text-xs font-bold text-[#5D5FEF] dark:text-[#C5B5FF]">
+                                {ord.id}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                                  ord.status === 'completed'
+                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                    : ord.status === 'verifying'
+                                    ? 'bg-[#5D5FEF]/20 text-[#5D5FEF] dark:text-[#C5B5FF]'
+                                    : ord.status === 'appealed'
+                                    ? 'bg-orange-500/20 text-orange-500'
+                                    : ord.status === 'cancelled'
+                                    ? 'bg-slate-500/15 text-slate-400'
+                                    : ord.status === 'rejected'
+                                    ? 'bg-rose-500/15 text-rose-500'
+                                    : 'bg-amber-500/15 text-amber-500'
+                                }`}
+                              >
+                                {ord.status.replace('_', ' ')}
+                              </span>
+                            </div>
+                            <div className="font-mono-num text-sm font-bold text-[#04020D] dark:text-white">
+                              {ord.fromAmount} {ord.fromCurrency} → {ord.toAmount}{' '}
+                              {ord.toCurrency}
+                            </div>
+                            <div className="mt-1 flex items-center gap-1 text-[11px] font-medium text-[#5D5FEF] dark:text-[#C5B5FF] truncate">
+                              <Mail className="h-3 w-3 shrink-0" />
+                              <span className="truncate">
+                                {ord.buyerEmail ||
+                                  (ord.buyerUid
+                                    ? `UID: ${ord.buyerUid.slice(0, 10)}`
+                                    : 'Guest Buyer')}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+                              <span>{ord.paymentMethod}</span>
+                              <span>{ord.createdAt}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
                 </div>
 
                 {/* Right: Selected Order Inspector */}
@@ -815,6 +984,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           </span>
                           <span className="text-xs font-bold text-emerald-500">
                             Send: {selectedOrder.toAmount} {selectedOrder.toCurrency}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 rounded-xl bg-[#5D5FEF]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#5D5FEF] dark:text-[#C5B5FF]">
+                          <Mail className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">
+                            Customer:{' '}
+                            {selectedOrder.buyerEmail ||
+                              (selectedOrder.buyerUid
+                                ? `UID ${selectedOrder.buyerUid}`
+                                : 'Unknown')}
                           </span>
                         </div>
 
@@ -1023,6 +1203,51 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             </button>
                           </div>
                         </div>
+                      </div>
+
+                      {/* Admin Delete Transaction Control */}
+                      <div className="rounded-2xl border border-rose-500/25 bg-rose-500/5 p-3.5">
+                        {confirmDeleteId !== selectedOrder.id ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(selectedOrder.id)}
+                            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-white dark:bg-[#131220] hover:bg-rose-500/10 py-2 text-xs font-bold text-rose-500 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete This Transaction
+                          </button>
+                        ) : (
+                          <div className="space-y-2">
+                            <p className="text-[11px] font-bold text-rose-500 text-center">
+                              Delete {selectedOrder.id} permanently?
+                            </p>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={deleting}
+                                onClick={async () => {
+                                  setDeleting(true);
+                                  try {
+                                    await onDeleteOrder(selectedOrder.id);
+                                    setConfirmDeleteId(null);
+                                  } finally {
+                                    setDeleting(false);
+                                  }
+                                }}
+                                className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 py-2 text-xs font-bold text-white cursor-pointer"
+                              >
+                                {deleting ? 'Deleting...' : 'Yes, Delete'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="flex-1 rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-white/5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
 

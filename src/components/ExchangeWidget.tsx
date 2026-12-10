@@ -642,65 +642,42 @@ export const ExchangeWidget: React.FC<ExchangeWidgetProps> = ({
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {availablePayments.slice(0, 3).map((pm) => {
+              {availablePayments.map((pm) => {
                 const selected = activePayment.id === pm.id;
                 return (
                   <button
                     key={pm.id}
                     type="button"
                     onClick={() => setPaymentId(pm.id)}
-                    className={`relative flex flex-col items-start rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
+                    className={`relative flex flex-col justify-between min-h-[60px] rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
                       selected
-                        ? 'border-[#5D5FEF] bg-[#5D5FEF]/10 dark:bg-[#5D5FEF]/20'
+                        ? 'border-[#5D5FEF] bg-[#5D5FEF]/10 dark:bg-[#5D5FEF]/20 ring-1 ring-[#5D5FEF]/40'
                         : 'border-black/10 dark:border-white/10 hover:border-[#5D5FEF]/40'
                     }`}
                   >
-                    {pm.badge && (
-                      <span className="mb-1 rounded-full bg-[#5D5FEF] px-1.5 py-0.5 text-[9px] font-bold text-white">
-                        {pm.badge}
+                    <div className="flex w-full items-start justify-between gap-1">
+                      <span className="text-[11px] sm:text-xs font-bold text-[#04020D] dark:text-white leading-snug">
+                        {pm.name}
                       </span>
-                    )}
-                    <span className="text-xs font-bold text-[#04020D] dark:text-white leading-tight">
-                      {pm.name}
-                    </span>
-                    <span className="mt-0.5 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                      0% service fee
+                      {pm.badge && (
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[8px] sm:text-[9px] font-bold leading-none ${
+                            pm.id === 'upi' || pm.id === 'sepa'
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-[#5D5FEF] text-white'
+                          }`}
+                        >
+                          {pm.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                      {pm.speed}
                     </span>
                   </button>
                 );
               })}
             </div>
-            {availablePayments.length > 3 && (
-              <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {availablePayments.slice(3).map((pm) => {
-                  const selected = activePayment.id === pm.id;
-                  return (
-                    <button
-                      key={pm.id}
-                      type="button"
-                      onClick={() => setPaymentId(pm.id)}
-                      className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
-                        selected
-                          ? 'border-[#5D5FEF] bg-[#5D5FEF]/10 dark:bg-[#5D5FEF]/20'
-                          : 'border-black/10 dark:border-white/10 hover:border-[#5D5FEF]/40'
-                      }`}
-                    >
-                      {pm.badge && (
-                        <span className="mb-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-600 dark:text-emerald-400">
-                          {pm.badge}
-                        </span>
-                      )}
-                      <span className="text-xs font-bold text-[#04020D] dark:text-white leading-tight">
-                        {pm.name}
-                      </span>
-                      <span className="mt-0.5 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                        0% service fee
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </div>
         )}
 
