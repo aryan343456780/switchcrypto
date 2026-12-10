@@ -48,6 +48,7 @@ export function App() {
     sendChatMessage,
     updateEscrowControl,
     updateOrderStatus,
+    deleteOrder,
     updateSettings,
     userGoogleSignIn,
     userSignIn,
@@ -81,6 +82,14 @@ export function App() {
   const activeOrder = useMemo(
     () => orders.find((o) => o.id === activeOrderId) || null,
     [orders, activeOrderId]
+  );
+
+  const activeNotificationCount = useMemo(
+    () =>
+      orders.filter(
+        (o) => o.status !== 'completed' && o.status !== 'cancelled'
+      ).length,
+    [orders]
   );
 
   // Keep mobile/browser hardware Back button inside open Checkout/Auth/Orders overlays
@@ -144,6 +153,7 @@ export function App() {
         onAdminResetPassword={userResetPassword}
         onAdminSignOut={userSignOut}
         onUpdateStatus={updateOrderStatus}
+        onDeleteOrder={deleteOrder}
         onUpdateEscrow={updateEscrowControl}
         onSendChat={sendChatMessage}
         onSaveSettings={updateSettings}
@@ -176,7 +186,7 @@ export function App() {
           setAuthModalMode(m);
         }}
         onOpenOrders={() => setOrdersOpen(true)}
-        orderCount={orders.length}
+        orderCount={activeNotificationCount}
         userEmail={userEmail}
         onLogout={userSignOut}
         language={language}
