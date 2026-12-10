@@ -43,7 +43,10 @@ export function App() {
     adminEmail,
     createOrder,
     uploadProof,
+    cancelOrder,
+    fileAppeal,
     sendChatMessage,
+    updateEscrowControl,
     updateOrderStatus,
     updateSettings,
     userGoogleSignIn,
@@ -141,6 +144,7 @@ export function App() {
         onAdminResetPassword={userResetPassword}
         onAdminSignOut={userSignOut}
         onUpdateStatus={updateOrderStatus}
+        onUpdateEscrow={updateEscrowControl}
         onSendChat={sendChatMessage}
         onSaveSettings={updateSettings}
       />
@@ -350,6 +354,8 @@ export function App() {
         }}
         onCreateOrder={handleCreateOrder}
         onUploadProof={uploadProof}
+        onCancelOrder={cancelOrder}
+        onFileAppeal={fileAppeal}
         onSendChat={sendChatMessage}
       />
       <AuthModal
