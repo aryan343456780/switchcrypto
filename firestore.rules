@@ -41,8 +41,16 @@ service cloud.firestore {
         && request.resource.data.toAmount == resource.data.toAmount
         && request.resource.data.rate == resource.data.rate
         && request.resource.data.txHash == resource.data.txHash
-        && request.resource.data.status in ['awaiting_payment', 'verifying']
-        && resource.data.status != 'completed'
+        && request.resource.data.get('escrowStatus', '') == resource.data.get('escrowStatus', '')
+        && request.resource.data.get('escrowNote', '') == resource.data.get('escrowNote', '')
+        && (
+          request.resource.data.status == resource.data.status
+          || (
+            resource.data.status != 'completed'
+            && resource.data.status != 'cancelled'
+            && request.resource.data.status in ['awaiting_payment', 'verifying', 'cancelled', 'appealed']
+          )
+        )
       );
 
       allow delete: if isAdmin();
