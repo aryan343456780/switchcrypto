@@ -182,6 +182,8 @@ export interface OrderRecord {
   appealedAtMs?: number;
   cancelReason?: string;
   buyerUid?: string;
+  buyerEmail?: string;
+  buyerName?: string;
   createdAtMs?: number;
   createdAt: string;
   messages: ChatMessage[];
