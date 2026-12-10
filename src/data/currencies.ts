@@ -94,6 +94,36 @@ export const USDT_TIER_BANDS: UsdtTierBand[] = [
   { key: 'tier1kTo10k', minInr: 0, label: '₹1,000 – ₹9,999' },
 ];
 
+export const NETWORK_FEES_USD: Record<string, number> = {
+  'TRC-20': 1.0,
+  'BEP-20': 0.05,
+  'ERC-20': 2.5,
+  SOL: 0.01,
+  Solana: 0.01,
+  Bitcoin: 2.4,
+  Lightning: 0.02,
+  Arbitrum: 0.1,
+  Base: 0.1,
+  Optimism: 0.1,
+  Polygon: 0.1,
+  TON: 0.1,
+  Ripple: 0.02,
+  Cardano: 0.2,
+  Litecoin: 0.05,
+  'C-Chain': 0.15,
+  Dogecoin: 0.15,
+};
+
+export function resolveNetworkFeeUsd(
+  network: string,
+  symbol: string,
+  fallbackFeeUsd = 1.0
+): number {
+  if (symbol === 'TRX' && network === 'TRC-20') return 0.05;
+  if (symbol === 'ETH' && network === 'ERC-20') return 1.85;
+  return NETWORK_FEES_USD[network] ?? fallbackFeeUsd;
+}
+
 export function resolveUsdtInrRate(
   spendInInr: number,
   paymentMethodId: string,
@@ -250,7 +280,7 @@ export const INITIAL_CRYPTO_ASSETS: CryptoAsset[] = [
     name: 'Tether USD',
     coingeckoId: 'tether',
     network: 'TRC-20',
-    networks: ['TRC-20', 'ERC-20', 'SOL', 'BEP-20'],
+    networks: ['TRC-20', 'BEP-20', 'ERC-20', 'SOL'],
     color: '#26A17B',
     category: 'Stablecoin',
     priceUsd: 1.0,
@@ -307,7 +337,7 @@ export const INITIAL_CRYPTO_ASSETS: CryptoAsset[] = [
     volume24hUsd: 2450000000,
     sparkline: [658, 665, 661, 670, 675, 672, 679, 682.15],
     sampleAddress: '0x95222290DD7278Aa3Ddd389Cc1E1d165CC4BAfe5',
-    networkFeeUsd: 0.25,
+    networkFeeUsd: 0.05,
   },
   {
     symbol: 'XRP',
@@ -444,7 +474,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     id: 'card',
     name: 'Visa / Mastercard',
     subtitle: '3D Secure Instant Checkout',
-    feePercent: 3.49,
+    feePercent: 0,
     speed: '~2-4 mins',
     badge: 'Most Popular',
     supportsSell: true,
@@ -453,7 +483,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     id: 'apple_pay',
     name: 'Apple Pay',
     subtitle: '1-Tap Biometric Checkout',
-    feePercent: 3.49,
+    feePercent: 0,
     speed: '~2 mins',
     supportsSell: false,
   },
@@ -461,7 +491,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     id: 'google_pay',
     name: 'Google Pay',
     subtitle: 'Fast Express Checkout',
-    feePercent: 3.49,
+    feePercent: 0,
     speed: '~2 mins',
     supportsSell: false,
   },
@@ -469,16 +499,16 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     id: 'sepa',
     name: 'SEPA Instant',
     subtitle: 'European Bank Transfer',
-    feePercent: 0.9,
+    feePercent: 0,
     speed: '~5-15 mins',
-    badge: 'Lowest Fee',
+    badge: '0% Fee',
     supportsSell: true,
   },
   {
     id: 'bank_wire',
     name: 'Bank Wire / Local',
     subtitle: 'High-Limit Settlement',
-    feePercent: 1.45,
+    feePercent: 0,
     speed: '~15-30 mins',
     supportsSell: true,
   },
@@ -486,7 +516,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     id: 'upi',
     name: 'UPI Instant',
     subtitle: 'GPay, PhonePe, Paytm, BHIM',
-    feePercent: 1.25,
+    feePercent: 0,
     speed: '~1-2 mins',
     badge: 'Instant UPI',
     supportsSell: true,
@@ -582,7 +612,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Are there any hidden fees beyond the widget preview?',
-    a: 'Zero hidden fees. Before you proceed to checkout, the widget displays the live exchange rate, payment processing fee, and blockchain network fee so you know the exact payout amount.',
+    a: 'Zero hidden fees. Service & processing fees are 0%, and the widget displays the live exchange rate and real blockchain network fee (e.g., BEP-20 or TRC-20) before you proceed.',
   },
   {
     q: 'Which payment methods and countries are supported?',
