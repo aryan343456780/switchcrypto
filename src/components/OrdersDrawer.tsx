@@ -2,8 +2,10 @@ import React from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Ban,
   CheckCircle2,
   Clock,
+  Gavel,
   Loader2,
   MessageSquare,
   ShieldCheck,
@@ -64,6 +66,8 @@ export const OrdersDrawer: React.FC<OrdersDrawerProps> = ({
               const isCompleted = order.status === 'completed';
               const isVerifying = order.status === 'verifying';
               const isRejected = order.status === 'rejected';
+              const isCancelled = order.status === 'cancelled';
+              const isAppealed = order.status === 'appealed';
               return (
                 <div
                   key={order.id}
@@ -83,6 +87,10 @@ export const OrdersDrawer: React.FC<OrdersDrawerProps> = ({
                           ? 'text-emerald-500'
                           : isVerifying
                           ? 'text-[#5D5FEF] dark:text-[#C5B5FF]'
+                          : isAppealed
+                          ? 'text-orange-500'
+                          : isCancelled
+                          ? 'text-slate-400'
                           : isRejected
                           ? 'text-rose-500'
                           : 'text-amber-500'
@@ -95,6 +103,14 @@ export const OrdersDrawer: React.FC<OrdersDrawerProps> = ({
                       ) : isVerifying ? (
                         <>
                           <Loader2 className="h-3.5 w-3.5 animate-spin" /> Verifying
+                        </>
+                      ) : isAppealed ? (
+                        <>
+                          <Gavel className="h-3.5 w-3.5" /> Appealed
+                        </>
+                      ) : isCancelled ? (
+                        <>
+                          <Ban className="h-3.5 w-3.5" /> Cancelled
                         </>
                       ) : isRejected ? (
                         <>

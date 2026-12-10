@@ -70,6 +70,29 @@ export const OrderChatBox: React.FC<OrderChatBoxProps> = ({
             );
           }
 
+          if (msg.sender === 'escrow') {
+            return (
+              <div key={msg.id} className="flex flex-col items-start">
+                <div className="mb-1 flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                  <ShieldCheck className="h-3 w-3" />
+                  <span>OFFICIAL ESCROW DESK</span>
+                  <span className="font-normal text-slate-400">• {msg.time}</span>
+                </div>
+                <div className="max-w-[90%] rounded-2xl rounded-bl-sm border border-amber-500/35 bg-amber-500/12 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950 dark:text-amber-100 shadow-sm">
+                  {msg.image && (
+                    <img
+                      src={msg.image}
+                      alt="Escrow Attachment"
+                      onClick={() => onPreviewImage?.(msg.image!)}
+                      className="mb-2 max-h-40 w-auto rounded-xl object-cover cursor-pointer border border-amber-500/20"
+                    />
+                  )}
+                  <p className="break-words font-medium">{msg.text}</p>
+                </div>
+              </div>
+            );
+          }
+
           const isMe = msg.sender === currentRole;
           const isAdminMsg = msg.sender === 'admin';
 

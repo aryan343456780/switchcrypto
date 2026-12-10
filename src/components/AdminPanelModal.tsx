@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_USDT_TIERS,
   USDT_TIER_BANDS,
+  type EscrowStatus,
   type OrderRecord,
   type OrderStatus,
   type P2PSettings,
@@ -42,9 +43,14 @@ interface AdminPanelModalProps {
     txHash?: string,
     adminNote?: string
   ) => Promise<void>;
+  onUpdateEscrow: (
+    orderId: string,
+    escrowStatus: EscrowStatus,
+    escrowMessage?: string
+  ) => Promise<void>;
   onSendChat: (
     orderId: string,
-    sender: 'user' | 'admin',
+    sender: 'user' | 'admin' | 'escrow',
     text: string,
     image?: string
   ) => Promise<void>;
@@ -63,6 +69,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onAdminResetPassword,
   onAdminSignOut,
   onUpdateStatus,
+  onUpdateEscrow,
   onSendChat,
   onSaveSettings,
 }) => {
@@ -77,6 +84,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [txHashInput, setTxHashInput] = useState('');
   const [rejectNote, setRejectNote] = useState('');
+  const [escrowMessageInput, setEscrowMessageInput] = useState('');
+  const [escrowBusy, setEscrowBusy] = useState(false);
   const [copiedWallet, setCopiedWallet] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [formSettings, setFormSettings] = useState<P2PSettings>(settings);
@@ -111,6 +120,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   if (!open) return null;
 
   const verifyingCount = orders.filter((o) => o.status === 'verifying').length;
+  const appealedCount = orders.filter((o) => o.status === 'appealed').length;
   const completedCount = orders.filter((o) => o.status === 'completed').length;
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -590,8 +600,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   [
                     { key: 'all', label: `All (${orders.length})` },
                     { key: 'verifying', label: `Needs Review (${verifyingCount})` },
+                    { key: 'appealed', label: `Appeals (${appealedCount})` },
                     { key: 'awaiting_payment', label: 'Awaiting Payment' },
                     { key: 'completed', label: `Completed (${completedCount})` },
+                    { key: 'cancelled', label: 'Cancelled' },
                     { key: 'rejected', label: 'Rejected' },
                   ] as const
                 ).map((item) => (
@@ -647,6 +659,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 ? 'bg-emerald-500/15 text-emerald-500'
                                 : ord.status === 'verifying'
                                 ? 'bg-[#5D5FEF]/20 text-[#5D5FEF] dark:text-[#C5B5FF]'
+                                : ord.status === 'appealed'
+                                ? 'bg-orange-500/20 text-orange-500'
+                                : ord.status === 'cancelled'
+                                ? 'bg-slate-500/15 text-slate-400'
                                 : ord.status === 'rejected'
                                 ? 'bg-rose-500/15 text-rose-500'
                                 : 'bg-amber-500/15 text-amber-500'
@@ -788,6 +804,104 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             <AlertCircle className="h-3.5 w-3.5" />
                             Reject
                           </button>
+                        </div>
+                      </div>
+
+                      {/* Admin-Controlled Escrow & Separate Escrow Desk Messaging */}
+                      <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-300">
+                            <ShieldCheck className="h-4 w-4" />
+                            Admin Escrow Control
+                          </span>
+                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-600 dark:text-amber-300">
+                            {(selectedOrder.escrowStatus || 'not_locked').replace('_', ' ')}
+                          </span>
+                        </div>
+
+                        {selectedOrder.status === 'appealed' && (
+                          <div className="rounded-xl border border-orange-500/35 bg-orange-500/10 p-2.5 text-[11px] text-orange-700 dark:text-orange-200">
+                            <strong>Buyer Appeal Filed:</strong>{' '}
+                            {selectedOrder.appealReason || 'Escrow assistance requested after 30m timer.'}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2">
+                          {(
+                            [
+                              { status: 'escrow_held', label: 'Hold in Escrow' },
+                              { status: 'dispute_review', label: 'Dispute Review' },
+                              { status: 'escrow_released', label: 'Release Escrow' },
+                              { status: 'escrow_refunded', label: 'Refund / Close' },
+                            ] as const
+                          ).map((btn) => {
+                            const isCurrent = selectedOrder.escrowStatus === btn.status;
+                            return (
+                              <button
+                                key={btn.status}
+                                type="button"
+                                disabled={escrowBusy}
+                                onClick={async () => {
+                                  setEscrowBusy(true);
+                                  try {
+                                    await onUpdateEscrow(
+                                      selectedOrder.id,
+                                      btn.status,
+                                      escrowMessageInput.trim() || undefined
+                                    );
+                                    if (escrowMessageInput.trim()) {
+                                      setEscrowMessageInput('');
+                                    }
+                                  } finally {
+                                    setEscrowBusy(false);
+                                  }
+                                }}
+                                className={`rounded-xl px-2.5 py-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                                  isCurrent
+                                    ? 'bg-amber-500 text-white'
+                                    : 'border border-amber-500/30 bg-white dark:bg-[#131220] text-amber-700 dark:text-amber-200 hover:bg-amber-500/15'
+                                }`}
+                              >
+                                {btn.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="space-y-2 pt-1 border-t border-amber-500/20">
+                          <label className="block text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                            Separate Escrow Desk Message (Sent separately from Seller Chat)
+                          </label>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={escrowMessageInput}
+                              onChange={(e) => setEscrowMessageInput(e.target.value)}
+                              placeholder="Official Escrow Desk instruction..."
+                              className="flex-1 rounded-xl border border-amber-500/30 bg-white dark:bg-[#11101D] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none focus:border-amber-500"
+                            />
+                            <button
+                              type="button"
+                              disabled={!escrowMessageInput.trim() || escrowBusy}
+                              onClick={async () => {
+                                if (!escrowMessageInput.trim()) return;
+                                setEscrowBusy(true);
+                                try {
+                                  await onUpdateEscrow(
+                                    selectedOrder.id,
+                                    selectedOrder.escrowStatus || 'escrow_held',
+                                    escrowMessageInput.trim()
+                                  );
+                                  setEscrowMessageInput('');
+                                } finally {
+                                  setEscrowBusy(false);
+                                }
+                              }}
+                              className="shrink-0 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-45 px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                            >
+                              Send Escrow Msg
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>

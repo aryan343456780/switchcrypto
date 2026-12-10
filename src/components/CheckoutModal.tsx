@@ -3,22 +3,63 @@ import QRCode from 'qrcode';
 import {
   AlertCircle,
   ArrowLeft,
+  Ban,
   Check,
   CheckCircle2,
   Clock,
   Copy,
   FileCheck2,
+  Gavel,
   Loader2,
+  Lock,
   QrCode,
   ShieldCheck,
   Upload,
   Wallet,
   X,
 } from 'lucide-react';
-import type { OrderRecord, P2PSettings } from '../data/currencies';
+import type { EscrowStatus, OrderRecord, P2PSettings } from '../data/currencies';
 import { compressImageFile } from '../utils/imageUtils';
 import type { CheckoutDraft } from './ExchangeWidget';
 import { OrderChatBox } from './OrderChatBox';
+
+const VERIFY_WINDOW_MS = 30 * 60 * 1000;
+
+const ESCROW_BADGE_INFO: Record<
+  EscrowStatus,
+  { label: string; desc: string; tone: string }
+> = {
+  not_locked: {
+    label: 'Awaiting Escrow Lock',
+    desc: 'Escrow protection can be activated by the Desk Admin.',
+    tone: 'border-slate-400/25 bg-slate-500/10 text-slate-600 dark:text-slate-300',
+  },
+  escrow_held: {
+    label: 'Funds Held in Escrow',
+    desc: 'Crypto is locked in Admin-controlled Escrow pending payment settlement.',
+    tone: 'border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-300',
+  },
+  dispute_review: {
+    label: 'Escrow Dispute Review',
+    desc: 'Admin Escrow Officer is reviewing this appeal & payment proof.',
+    tone: 'border-orange-500/35 bg-orange-500/10 text-orange-600 dark:text-orange-300',
+  },
+  escrow_released: {
+    label: 'Escrow Released',
+    desc: 'Crypto has been released from Escrow to your wallet.',
+    tone: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
+  },
+  escrow_refunded: {
+    label: 'Escrow Refunded / Closed',
+    desc: 'Order closed or refunded under Admin Escrow review.',
+    tone: 'border-rose-500/35 bg-rose-500/10 text-rose-600 dark:text-rose-300',
+  },
+  cancelled: {
+    label: 'Order Cancelled',
+    desc: 'Transaction was cancelled before settlement.',
+    tone: 'border-slate-400/25 bg-slate-500/10 text-slate-500 dark:text-slate-400',
+  },
+};
 
 interface CheckoutModalProps {
   draft: CheckoutDraft | null;
@@ -27,7 +68,14 @@ interface CheckoutModalProps {
   onClose: () => void;
   onCreateOrder: (order: OrderRecord) => Promise<OrderRecord>;
   onUploadProof: (orderId: string, proofImage: string, utrNumber: string) => Promise<void>;
-  onSendChat: (orderId: string, sender: 'user' | 'admin', text: string, image?: string) => Promise<void>;
+  onCancelOrder: (orderId: string, reason?: string) => Promise<void>;
+  onFileAppeal: (orderId: string, reason: string) => Promise<void>;
+  onSendChat: (
+    orderId: string,
+    sender: 'user' | 'admin' | 'escrow',
+    text: string,
+    image?: string
+  ) => Promise<void>;
 }
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
@@ -37,6 +85,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   onClose,
   onCreateOrder,
   onUploadProof,
+  onCancelOrder,
+  onFileAppeal,
   onSendChat,
 }) => {
   const [walletAddress, setWalletAddress] = useState('');
@@ -49,6 +99,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [appealReasonInput, setAppealReasonInput] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isOpen = Boolean(draft || activeOrder);
 
@@ -111,6 +165,22 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     evmAddress,
     btcAddress,
   ]);
+
+  // Reset cancel/appeal inputs when activeOrder changes
+  useEffect(() => {
+    setConfirmCancel(false);
+    setCancelReason('');
+    setAppealReasonInput('');
+    setSubmitError('');
+  }, [activeOrder?.id]);
+
+  // Live 1-second 30-minute countdown timer while payment is verifying
+  useEffect(() => {
+    if (activeOrder?.status !== 'verifying') return;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [activeOrder?.id, activeOrder?.status, activeOrder?.paidAtMs]);
 
   if (!isOpen) return null;
 
@@ -297,8 +367,52 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const isCompleted = activeOrder.status === 'completed';
   const isVerifying = activeOrder.status === 'verifying';
+  const isAppealed = activeOrder.status === 'appealed';
+  const isCancelled = activeOrder.status === 'cancelled';
   const isRejected = activeOrder.status === 'rejected';
   const isAwaiting = activeOrder.status === 'awaiting_payment';
+
+  const paidAnchorMs = activeOrder.paidAtMs || activeOrder.createdAtMs || nowMs;
+  const appealDeadlineMs = paidAnchorMs + VERIFY_WINDOW_MS;
+  const remainingMs = Math.max(0, appealDeadlineMs - nowMs);
+  const appealUnlocked = remainingMs === 0;
+  const timerProgressPct = Math.min(
+    100,
+    Math.max(0, Math.round(((VERIFY_WINDOW_MS - remainingMs) / VERIFY_WINDOW_MS) * 100))
+  );
+  const remMins = String(Math.floor(remainingMs / 60000)).padStart(2, '0');
+  const remSecs = String(Math.floor((remainingMs % 60000) / 1000)).padStart(2, '0');
+
+  const escrowMeta = activeOrder.escrowStatus
+    ? ESCROW_BADGE_INFO[activeOrder.escrowStatus]
+    : null;
+
+  const handleCancelTransaction = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      await onCancelOrder(activeOrder.id, cancelReason);
+      setConfirmCancel(false);
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Unable to cancel order. Please retry.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAppealSubmit = async () => {
+    if (!appealUnlocked || submitting) return;
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      await onFileAppeal(activeOrder.id, appealReasonInput);
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Failed to submit appeal. Please retry.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -343,6 +457,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     ? 'bg-emerald-500/15 text-emerald-500'
                     : isVerifying
                     ? 'bg-[#5D5FEF]/15 text-[#5D5FEF] dark:text-[#C5B5FF]'
+                    : isAppealed
+                    ? 'bg-orange-500/15 text-orange-500'
+                    : isCancelled
+                    ? 'bg-slate-500/15 text-slate-400'
                     : isRejected
                     ? 'bg-rose-500/15 text-rose-500'
                     : 'bg-amber-500/15 text-amber-500'
@@ -354,7 +472,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </>
                 ) : isVerifying ? (
                   <>
-                    <Loader2 className="h-3 w-3 animate-spin" /> Verifying Payment Proof
+                    <Loader2 className="h-3 w-3 animate-spin" /> Verifying ({remMins}:{remSecs})
+                  </>
+                ) : isAppealed ? (
+                  <>
+                    <Gavel className="h-3 w-3" /> Appeal Active
+                  </>
+                ) : isCancelled ? (
+                  <>
+                    <Ban className="h-3 w-3" /> Cancelled
                   </>
                 ) : isRejected ? (
                   <>
@@ -417,6 +543,80 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             </div>
 
+            {/* Admin-Controlled Escrow Protection Banner */}
+            {(escrowMeta || activeOrder.escrowNote) && (
+              <div
+                className={`rounded-2xl border p-3.5 text-xs space-y-1.5 ${
+                  escrowMeta?.tone ||
+                  'border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 font-bold">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck className="h-4 w-4" />
+                    Escrow Status: {escrowMeta?.label || 'Escrow Active'}
+                  </span>
+                  <span className="text-[10px] uppercase tracking-wider opacity-80">
+                    Admin Controlled
+                  </span>
+                </div>
+                {escrowMeta?.desc && (
+                  <p className="text-[11px] opacity-90">{escrowMeta.desc}</p>
+                )}
+                {activeOrder.escrowNote && (
+                  <div className="mt-1.5 rounded-xl bg-white/75 dark:bg-black/30 px-3 py-2 text-[11px] font-semibold text-[#04020D] dark:text-white border border-black/5 dark:border-white/10">
+                    Escrow Desk Message: {activeOrder.escrowNote}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Cancelled State */}
+            {isCancelled && (
+              <div className="rounded-2xl border border-slate-400/25 bg-slate-500/10 p-5 space-y-3">
+                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-display text-base font-bold">
+                  <Ban className="h-5 w-5 text-slate-500" />
+                  Transaction Cancelled
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {activeOrder.cancelReason
+                    ? `Reason: ${activeOrder.cancelReason}`
+                    : 'This transaction was cancelled by you. No funds were processed.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#5D5FEF] hover:bg-[#6E70FF] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to Exchange
+                </button>
+              </div>
+            )}
+
+            {/* Appealed State */}
+            {isAppealed && (
+              <div className="rounded-2xl border border-orange-500/35 bg-orange-500/10 p-5 space-y-3">
+                <div className="flex items-center gap-2 text-orange-600 dark:text-orange-400 font-display text-base font-bold">
+                  <Gavel className="h-5 w-5" />
+                  Appeal Filed • Under Escrow Review
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Your appeal has been escalated to the Escrow Desk. Admin will review your payment slip and communicate via the official Escrow Desk chat on the right.
+                </p>
+                {activeOrder.appealReason && (
+                  <div className="rounded-xl bg-white/80 dark:bg-black/30 p-3 text-xs text-[#04020D] dark:text-white border border-black/5 dark:border-white/10">
+                    <strong>Your Appeal:</strong> {activeOrder.appealReason}
+                  </div>
+                )}
+                {activeOrder.utrNumber && (
+                  <div className="font-mono-num text-xs font-semibold text-[#04020D] dark:text-white">
+                    Submitted UTR / Ref: {activeOrder.utrNumber}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Completed State */}
             {isCompleted && (
               <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5 space-y-3">
@@ -448,33 +648,118 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             )}
 
-            {/* Verifying State */}
+            {/* Verifying State + 30-Minute Auto Timer & Appeal */}
             {isVerifying && (
-              <div className="rounded-2xl border border-[#5D5FEF]/30 bg-[#5D5FEF]/10 p-5 space-y-3">
-                <div className="flex items-center gap-2 text-[#5D5FEF] dark:text-[#C5B5FF] font-display text-base font-bold">
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  Waiting for Payment Verification
-                </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Your payment proof has been submitted to the Escrow Desk. Once payment receipt is confirmed, your{' '}
-                  <strong>
-                    {activeOrder.toAmount} {activeOrder.toCurrency}
-                  </strong>{' '}
-                  will be dispatched and status will update here automatically.
-                </p>
-                {activeOrder.utrNumber && (
-                  <div className="font-mono-num text-xs font-semibold text-[#04020D] dark:text-white">
-                    Submitted UTR / Ref: {activeOrder.utrNumber}
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#5D5FEF]/30 bg-[#5D5FEF]/10 p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[#5D5FEF] dark:text-[#C5B5FF] font-display text-base font-bold">
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      Waiting for Payment Verification
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#5D5FEF] px-3 py-1 font-mono-num text-xs font-bold text-white">
+                      <Clock className="h-3.5 w-3.5" />
+                      {remMins}:{remSecs}
+                    </span>
                   </div>
-                )}
-                {activeOrder.proofImage && (
-                  <img
-                    src={activeOrder.proofImage}
-                    alt="Uploaded Payment Proof"
-                    onClick={() => setLightboxSrc(activeOrder.proofImage!)}
-                    className="max-h-40 rounded-xl border border-black/10 dark:border-white/15 cursor-pointer"
-                  />
-                )}
+
+                  {/* 30-minute auto countdown progress bar */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                      <span>30-Minute Auto Verification Window</span>
+                      <span className="font-mono-num">
+                        {appealUnlocked
+                          ? '30:00 elapsed'
+                          : `${remMins}:${remSecs} left`}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#5D5FEF] to-emerald-500 transition-all duration-500"
+                        style={{ width: `${timerProgressPct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Your payment proof has been submitted. Once Admin confirms receipt, your{' '}
+                    <strong>
+                      {activeOrder.toAmount} {activeOrder.toCurrency}
+                    </strong>{' '}
+                    will be released automatically to your wallet.
+                  </p>
+                  {activeOrder.utrNumber && (
+                    <div className="font-mono-num text-xs font-semibold text-[#04020D] dark:text-white">
+                      Submitted UTR / Ref: {activeOrder.utrNumber}
+                    </div>
+                  )}
+                  {activeOrder.proofImage && (
+                    <img
+                      src={activeOrder.proofImage}
+                      alt="Uploaded Payment Proof"
+                      onClick={() => setLightboxSrc(activeOrder.proofImage!)}
+                      className="max-h-40 rounded-xl border border-black/10 dark:border-white/15 cursor-pointer"
+                    />
+                  )}
+                </div>
+
+                {/* Appeal Box (Unlocks automatically after 30 minutes) */}
+                <div
+                  className={`rounded-2xl border p-4 space-y-3 ${
+                    appealUnlocked
+                      ? 'border-orange-500/40 bg-orange-500/10'
+                      : 'border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#04020D] dark:text-white">
+                      {appealUnlocked ? (
+                        <Gavel className="h-4 w-4 text-orange-500" />
+                      ) : (
+                        <Lock className="h-4 w-4 text-slate-400" />
+                      )}
+                      {appealUnlocked
+                        ? '30-Min Timer Finished — File an Appeal'
+                        : 'Escrow Appeal (Unlocks after 30 Minutes)'}
+                    </span>
+                    {!appealUnlocked && (
+                      <span className="font-mono-num text-[11px] font-semibold text-[#5D5FEF] dark:text-[#C5B5FF]">
+                        Unlocks in {remMins}:{remSecs}
+                      </span>
+                    )}
+                  </div>
+
+                  {appealUnlocked ? (
+                    <div className="space-y-2.5">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                        Haven&apos;t received your crypto within 30 minutes? Submit an Appeal and our Admin Escrow Desk will step in immediately.
+                      </p>
+                      <textarea
+                        rows={2}
+                        value={appealReasonInput}
+                        onChange={(e) => setAppealReasonInput(e.target.value)}
+                        placeholder="Describe your issue or mention UTR/payment timestamp..."
+                        className="w-full rounded-xl border border-black/10 dark:border-white/12 bg-white dark:bg-[#11101D] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none focus:border-orange-500"
+                      />
+                      {submitError && (
+                        <p className="text-xs font-semibold text-rose-500">{submitError}</p>
+                      )}
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={handleAppealSubmit}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-50 py-2.5 text-xs font-bold text-white shadow-md cursor-pointer"
+                      >
+                        <Gavel className="h-3.5 w-3.5" />
+                        {submitting ? 'Submitting Appeal...' : 'File Appeal to Escrow Desk'}
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      To protect both parties, the File Appeal button automatically unlocks once the 30-minute countdown timer completes. You can still message Seller Desk in chat anytime.
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -690,6 +975,48 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       ? 'Submitting Proof...'
                       : 'I Have Paid — Submit Payment Proof'}
                   </button>
+
+                  {/* Customer Transaction Cancel Option */}
+                  {!confirmCancel ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCancel(true)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/5 hover:bg-rose-500/15 py-2.5 text-xs font-bold text-rose-500 transition-colors cursor-pointer"
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      Cancel Transaction
+                    </button>
+                  ) : (
+                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 space-y-2">
+                      <div className="text-xs font-bold text-rose-600 dark:text-rose-300">
+                        Are you sure you want to cancel this order?
+                      </div>
+                      <input
+                        type="text"
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        placeholder="Optional reason (e.g. Changed amount, Paying later)"
+                        className="w-full rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#11101D] px-2.5 py-1.5 text-xs text-[#04020D] dark:text-white outline-none"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={handleCancelTransaction}
+                          className="flex-1 rounded-lg bg-rose-600 hover:bg-rose-500 py-2 text-xs font-bold text-white cursor-pointer"
+                        >
+                          {submitting ? 'Cancelling...' : 'Yes, Cancel Order'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancel(false)}
+                          className="flex-1 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-white/5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                        >
+                          Keep Order
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
