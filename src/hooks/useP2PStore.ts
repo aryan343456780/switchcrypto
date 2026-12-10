@@ -24,6 +24,7 @@ import {
 import {
   DEFAULT_USDT_TIERS,
   type ChatMessage,
+  type EscrowStatus,
   type OrderRecord,
   type OrderStatus,
   type P2PSettings,
@@ -170,6 +171,7 @@ export function useP2PStore() {
       const orderRef = doc(db, 'p2p_orders', orderId);
       await updateDoc(orderRef, {
         status: 'verifying' as OrderStatus,
+        paidAtMs: Date.now(),
         proofImage,
         utrNumber: utrNumber || '',
         messages: arrayUnion(msg),
@@ -178,10 +180,53 @@ export function useP2PStore() {
     []
   );
 
+  const cancelOrder = useCallback(
+    async (orderId: string, reason?: string) => {
+      const now = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const trimmedReason = reason?.trim() || 'Cancelled by customer';
+      const sysMsg: ChatMessage = {
+        id: `msg-${Date.now()}`,
+        sender: 'system',
+        text: `Transaction cancelled by buyer (${trimmedReason}).`,
+        time: now,
+      };
+      await updateDoc(doc(db, 'p2p_orders', orderId), {
+        status: 'cancelled' as OrderStatus,
+        cancelReason: trimmedReason,
+        messages: arrayUnion(sysMsg),
+      });
+    },
+    []
+  );
+
+  const fileAppeal = useCallback(async (orderId: string, reason: string) => {
+    const now = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const cleanReason =
+      reason.trim() || 'Payment completed, awaiting crypto release after 30m timer.';
+    const sysMsg: ChatMessage = {
+      id: `msg-${Date.now()}`,
+      sender: 'system',
+      text: `Escrow Appeal filed by buyer: ${cleanReason}`,
+      time: now,
+    };
+    await updateDoc(doc(db, 'p2p_orders', orderId), {
+      status: 'appealed' as OrderStatus,
+      appealReason: cleanReason,
+      appealedAtMs: Date.now(),
+      messages: arrayUnion(sysMsg),
+    });
+  }, []);
+
   const sendChatMessage = useCallback(
     async (
       orderId: string,
-      sender: 'user' | 'admin',
+      sender: 'user' | 'admin' | 'escrow',
       text: string,
       image?: string
     ) => {
@@ -200,6 +245,45 @@ export function useP2PStore() {
       await updateDoc(doc(db, 'p2p_orders', orderId), {
         messages: arrayUnion(msg),
       });
+    },
+    []
+  );
+
+  const updateEscrowControl = useCallback(
+    async (
+      orderId: string,
+      escrowStatus: EscrowStatus,
+      escrowMessage?: string
+    ) => {
+      const now = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const statusLabelMap: Record<EscrowStatus, string> = {
+        not_locked: 'Not Locked',
+        escrow_held: 'Funds Held in Escrow',
+        dispute_review: 'Dispute Under Escrow Review',
+        escrow_released: 'Escrow Released',
+        escrow_refunded: 'Escrow Refunded',
+        cancelled: 'Escrow Closed',
+      };
+      const cleanNote = escrowMessage?.trim() || '';
+      const msg: ChatMessage = {
+        id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: 'escrow',
+        text: cleanNote
+          ? `[${statusLabelMap[escrowStatus]}] ${cleanNote}`
+          : `Escrow status updated by Admin: ${statusLabelMap[escrowStatus]}`,
+        time: now,
+      };
+      const updates: Record<string, unknown> = {
+        escrowStatus,
+        messages: arrayUnion(msg),
+      };
+      if (cleanNote) {
+        updates.escrowNote = cleanNote;
+      }
+      await updateDoc(doc(db, 'p2p_orders', orderId), updates);
     },
     []
   );
@@ -238,6 +322,9 @@ export function useP2PStore() {
         status,
         txHash: nextHash,
         adminNote: adminNote ?? existing?.adminNote ?? '',
+        ...(status === 'completed'
+          ? { escrowStatus: 'escrow_released' as EscrowStatus }
+          : {}),
         messages: arrayUnion(sysMsg),
       });
     },
@@ -289,7 +376,10 @@ export function useP2PStore() {
     adminEmail: isAdmin ? authUser?.email || null : null,
     createOrder,
     uploadProof,
+    cancelOrder,
+    fileAppeal,
     sendChatMessage,
+    updateEscrowControl,
     updateOrderStatus,
     updateSettings,
     userGoogleSignIn,
