@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  BellRing,
   Check,
   CheckCircle2,
   Clock,
@@ -10,6 +11,7 @@ import {
   Mail,
   QrCode,
   Save,
+  Send,
   Settings,
   ShieldCheck,
   Trash2,
@@ -26,6 +28,12 @@ import {
   type P2PSettings,
 } from '../data/currencies';
 import { compressImageFile } from '../utils/imageUtils';
+import {
+  GOOGLE_APPS_SCRIPT_TEMPLATE,
+  formatOrderTelegramText,
+  sendDirectTelegramMessage,
+  sendTelegramWebhook,
+} from '../utils/telegramNotify';
 import { OrderChatBox } from './OrderChatBox';
 
 interface AdminPanelModalProps {
@@ -36,6 +44,7 @@ interface AdminPanelModalProps {
   onClose: () => void;
   orders: OrderRecord[];
   settings: P2PSettings;
+  telegramSecrets: { botToken: string; chatId: string };
   onAdminSignIn: (email: string, password: string) => Promise<void>;
   onAdminResetPassword: (email: string) => Promise<void>;
   onAdminSignOut: () => Promise<void>;
@@ -58,6 +67,7 @@ interface AdminPanelModalProps {
     image?: string
   ) => Promise<void>;
   onSaveSettings: (next: P2PSettings) => Promise<void>;
+  onSaveTelegramSecrets: (botToken: string, chatId: string) => Promise<void>;
 }
 
 export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
@@ -68,6 +78,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onClose,
   orders,
   settings,
+  telegramSecrets,
   onAdminSignIn,
   onAdminResetPassword,
   onAdminSignOut,
@@ -76,6 +87,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onUpdateEscrow,
   onSendChat,
   onSaveSettings,
+  onSaveTelegramSecrets,
 }) => {
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
@@ -97,12 +109,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [copiedWallet, setCopiedWallet] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [formSettings, setFormSettings] = useState<P2PSettings>(settings);
+  const [botTokenInput, setBotTokenInput] = useState(telegramSecrets.botToken);
+  const [chatIdInput, setChatIdInput] = useState(telegramSecrets.chatId);
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [tgTestStatus, setTgTestStatus] = useState<string>('');
+  const [tgTesting, setTgTesting] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
   const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     setFormSettings(settings);
   }, [settings]);
+
+  useEffect(() => {
+    setBotTokenInput(telegramSecrets.botToken);
+    setChatIdInput(telegramSecrets.chatId);
+  }, [telegramSecrets.botToken, telegramSecrets.chatId]);
 
   const filteredOrders = useMemo(() => {
     if (filter === 'all') return orders;
@@ -247,10 +269,36 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setSaveError('');
     try {
       await onSaveSettings(formSettings);
+      await onSaveTelegramSecrets(botTokenInput, chatIdInput);
       setSavedBanner(true);
       setTimeout(() => setSavedBanner(false), 2500);
     } catch (err: any) {
       setSaveError(err?.message || 'Failed to save settings. Please retry.');
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    setTgTestStatus('');
+    setTgTesting(true);
+    try {
+      const testText = formatOrderTelegramText('test');
+      if (formSettings.telegramWebhookUrl?.trim()) {
+        await sendTelegramWebhook(
+          formSettings.telegramWebhookUrl,
+          'test',
+          testText
+        );
+        setTgTestStatus('Test alert sent via 24/7 Webhook URL! Check your Telegram.');
+      } else if (botTokenInput.trim() && chatIdInput.trim()) {
+        await sendDirectTelegramMessage(botTokenInput, chatIdInput, testText);
+        setTgTestStatus('Test alert sent directly to your Telegram Bot!');
+      } else {
+        setTgTestStatus('Please enter either a 24/7 Webhook URL OR Bot Token + Chat ID first.');
+      }
+    } catch (err: any) {
+      setTgTestStatus(err?.message || 'Failed to send test alert.');
+    } finally {
+      setTgTesting(false);
     }
   };
 
@@ -740,6 +788,111 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 font-mono-num text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
                   />
                 </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BellRing className="h-4 w-4 text-sky-500" />
+                  <span className="text-xs font-bold text-[#04020D] dark:text-white">
+                    Instant Telegram Order Notifications
+                  </span>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formSettings.telegramEnabled)}
+                    onChange={(e) =>
+                      setFormSettings((s) => ({
+                        ...s,
+                        telegramEnabled: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 accent-[#5D5FEF] rounded cursor-pointer"
+                  />
+                  Enable Alerts
+                </label>
+              </div>
+
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Get instant Telegram alerts on New Order, Payment Proof Upload, Appeal, or Cancellation. Use a <strong>24/7 Google Apps Script Webhook URL</strong> (keeps your Bot Token 100% private &amp; works even when Admin Panel is closed), or enter Bot Token + Chat ID for active Admin monitoring.
+              </p>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    24/7 Webhook URL (Recommended — Google Apps Script / Cloudflare Worker)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(GOOGLE_APPS_SCRIPT_TEMPLATE);
+                      setCopiedScript(true);
+                      setTimeout(() => setCopiedScript(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-[10px] font-bold text-sky-600 dark:text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                  >
+                    <Copy className="h-3 w-3" />
+                    {copiedScript ? 'Script Copied!' : 'Copy Google Apps Script Code'}
+                  </button>
+                </div>
+                <input
+                  type="url"
+                  value={formSettings.telegramWebhookUrl ?? ''}
+                  onChange={(e) =>
+                    setFormSettings((s) => ({
+                      ...s,
+                      telegramWebhookUrl: e.target.value,
+                    }))
+                  }
+                  placeholder="https://script.google.com/macros/s/.../exec"
+                  className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none focus:border-sky-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-sky-500/15">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    Private Admin Bot Token (Admin-Only Fallback)
+                  </label>
+                  <input
+                    type="password"
+                    value={botTokenInput}
+                    onChange={(e) => setBotTokenInput(e.target.value)}
+                    placeholder="123456789:ABCdef... (from @BotFather)"
+                    className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 font-mono-num text-xs text-[#04020D] dark:text-white outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    Your Telegram Chat ID (from @userinfobot)
+                  </label>
+                  <input
+                    type="text"
+                    value={chatIdInput}
+                    onChange={(e) => setChatIdInput(e.target.value)}
+                    placeholder="e.g. 987654321"
+                    className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 font-mono-num text-xs text-[#04020D] dark:text-white outline-none focus:border-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={tgTesting}
+                  onClick={handleTestTelegram}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {tgTesting ? 'Sending Test...' : 'Send Test Telegram Message'}
+                </button>
+                {tgTestStatus && (
+                  <span className="text-[11px] font-semibold text-sky-600 dark:text-sky-300">
+                    {tgTestStatus}
+                  </span>
+                )}
               </div>
             </div>
 
