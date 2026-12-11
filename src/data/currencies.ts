@@ -149,6 +149,8 @@ export interface P2PSettings {
   bankIfscOrBic?: string;
   sepaIban?: string;
   sepaBic?: string;
+  telegramEnabled?: boolean;
+  telegramWebhookUrl?: string;
   rateBelow2L: number;
   rateAbove2L: number;
   usdtTiers?: UsdtRateTiers;
