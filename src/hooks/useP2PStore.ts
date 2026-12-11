@@ -31,6 +31,12 @@ import {
   type P2PSettings,
 } from '../data/currencies';
 import { auth, db } from '../lib/firebase';
+import {
+  formatOrderTelegramText,
+  sendDirectTelegramMessage,
+  sendTelegramWebhook,
+  type TelegramEventType,
+} from '../utils/telegramNotify';
 
 const DEFAULT_SETTINGS: P2PSettings = {
   upiId: 'switchp2p@ptyes',
@@ -43,6 +49,8 @@ const DEFAULT_SETTINGS: P2PSettings = {
   bankIfscOrBic: 'HDFC0000240',
   sepaIban: 'DE89 3704 0044 0532 0130 00',
   sepaBic: 'COBADEFFXXX',
+  telegramEnabled: false,
+  telegramWebhookUrl: '',
   rateBelow2L: 105.65,
   rateAbove2L: 95.05,
   usdtTiers: DEFAULT_USDT_TIERS,
@@ -61,6 +69,10 @@ function isSignedInAuthUser(user: User | null): boolean {
 export function useP2PStore() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [settings, setSettings] = useState<P2PSettings>(DEFAULT_SETTINGS);
+  const [telegramSecrets, setTelegramSecrets] = useState<{
+    botToken: string;
+    chatId: string;
+  }>({ botToken: '', chatId: '' });
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
@@ -142,6 +154,106 @@ export function useP2PStore() {
     return () => unsub();
   }, [authUser?.uid, isAdmin]);
 
+  // 4. Admin-only private Telegram Bot credentials listener (p2p_admin/telegram)
+  useEffect(() => {
+    if (!isAdmin) {
+      setTelegramSecrets({ botToken: '', chatId: '' });
+      return;
+    }
+    const ref = doc(db, 'p2p_admin', 'telegram');
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as { botToken?: string; chatId?: string };
+          setTelegramSecrets({
+            botToken: data.botToken || '',
+            chatId: data.chatId || '',
+          });
+        }
+      },
+      () => {
+        // ignore if unavailable
+      }
+    );
+    return () => unsub();
+  }, [isAdmin]);
+
+  // 5. Real-time Admin Watcher: if Bot Token & Chat ID are set without a 24/7 webhook, notify from active Admin session
+  useEffect(() => {
+    if (
+      !isAdmin ||
+      !settings.telegramEnabled ||
+      settings.telegramWebhookUrl?.trim() ||
+      !telegramSecrets.botToken.trim() ||
+      !telegramSecrets.chatId.trim()
+    ) {
+      return;
+    }
+    const storageKey = 'switchcrypto_tg_notified_v1';
+    let notified: Record<string, string> = {};
+    try {
+      notified = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    } catch {
+      notified = {};
+    }
+
+    const recentOrders = orders.filter(
+      (o) => Date.now() - (o.createdAtMs || 0) < 12 * 60 * 60 * 1000
+    );
+    for (const ord of recentOrders) {
+      const event: TelegramEventType | null =
+        ord.status === 'awaiting_payment'
+          ? 'new_order'
+          : ord.status === 'verifying'
+          ? 'proof_uploaded'
+          : ord.status === 'appealed'
+          ? 'appeal_filed'
+          : ord.status === 'cancelled'
+          ? 'order_cancelled'
+          : null;
+      if (!event) continue;
+      const sig = `${ord.id}:${event}`;
+      if (notified[ord.id] === sig) continue;
+      notified[ord.id] = sig;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(notified));
+      } catch {
+        // ignore storage quota
+      }
+      const text = formatOrderTelegramText(event, ord);
+      sendDirectTelegramMessage(
+        telegramSecrets.botToken,
+        telegramSecrets.chatId,
+        text
+      ).catch(() => {
+        // ignore transient network errors
+      });
+    }
+  }, [
+    isAdmin,
+    orders,
+    settings.telegramEnabled,
+    settings.telegramWebhookUrl,
+    telegramSecrets.botToken,
+    telegramSecrets.chatId,
+  ]);
+
+  const notifyWebhookIfEnabled = useCallback(
+    (event: TelegramEventType, order?: Partial<OrderRecord>) => {
+      if (!settings.telegramEnabled || !settings.telegramWebhookUrl?.trim()) {
+        return;
+      }
+      const text = formatOrderTelegramText(event, order);
+      sendTelegramWebhook(settings.telegramWebhookUrl, event, text, order).catch(
+        () => {
+          // non-blocking alert
+        }
+      );
+    },
+    [settings.telegramEnabled, settings.telegramWebhookUrl]
+  );
+
   const createOrder = useCallback(async (order: OrderRecord): Promise<OrderRecord> => {
     const current = auth.currentUser;
     if (!current || !isSignedInAuthUser(current)) {
@@ -159,8 +271,9 @@ export function useP2PStore() {
 
     const cleanPayload = JSON.parse(JSON.stringify(payload)) as OrderRecord;
     await setDoc(doc(db, 'p2p_orders', cleanPayload.id), cleanPayload);
+    notifyWebhookIfEnabled('new_order', cleanPayload);
     return cleanPayload;
-  }, []);
+  }, [notifyWebhookIfEnabled]);
 
   const uploadProof = useCallback(
     async (orderId: string, proofImage: string, utrNumber: string) => {
@@ -186,8 +299,15 @@ export function useP2PStore() {
         utrNumber: utrNumber || '',
         messages: arrayUnion(msg),
       });
+      const existing = orders.find((o) => o.id === orderId);
+      notifyWebhookIfEnabled('proof_uploaded', {
+        ...existing,
+        id: orderId,
+        utrNumber,
+        status: 'verifying',
+      });
     },
-    []
+    [orders, notifyWebhookIfEnabled]
   );
 
   const cancelOrder = useCallback(
@@ -208,8 +328,15 @@ export function useP2PStore() {
         cancelReason: trimmedReason,
         messages: arrayUnion(sysMsg),
       });
+      const existing = orders.find((o) => o.id === orderId);
+      notifyWebhookIfEnabled('order_cancelled', {
+        ...existing,
+        id: orderId,
+        cancelReason: trimmedReason,
+        status: 'cancelled',
+      });
     },
-    []
+    [orders, notifyWebhookIfEnabled]
   );
 
   const fileAppeal = useCallback(async (orderId: string, reason: string) => {
@@ -231,7 +358,14 @@ export function useP2PStore() {
       appealedAtMs: Date.now(),
       messages: arrayUnion(sysMsg),
     });
-  }, []);
+    const existing = orders.find((o) => o.id === orderId);
+    notifyWebhookIfEnabled('appeal_filed', {
+      ...existing,
+      id: orderId,
+      appealReason: cleanReason,
+      status: 'appealed',
+    });
+  }, [orders, notifyWebhookIfEnabled]);
 
   const sendChatMessage = useCallback(
     async (
@@ -345,6 +479,15 @@ export function useP2PStore() {
     await deleteDoc(doc(db, 'p2p_orders', orderId));
   }, []);
 
+  const saveTelegramSecrets = useCallback(
+    async (botToken: string, chatId: string) => {
+      const clean = { botToken: botToken.trim(), chatId: chatId.trim() };
+      await setDoc(doc(db, 'p2p_admin', 'telegram'), clean, { merge: true });
+      setTelegramSecrets(clean);
+    },
+    []
+  );
+
   const updateSettings = useCallback(async (nextSettings: P2PSettings) => {
     const clean = JSON.parse(JSON.stringify(nextSettings)) as P2PSettings;
     await setDoc(doc(db, 'p2p_settings', 'config'), clean, { merge: true });
@@ -383,6 +526,7 @@ export function useP2PStore() {
   return {
     orders,
     settings,
+    telegramSecrets,
     isAdmin,
     isLoggedIn,
     authLoading,
@@ -397,6 +541,7 @@ export function useP2PStore() {
     updateOrderStatus,
     deleteOrder,
     updateSettings,
+    saveTelegramSecrets,
     userGoogleSignIn,
     userSignIn,
     userResetPassword,
