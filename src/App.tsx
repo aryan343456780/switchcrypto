@@ -37,6 +37,7 @@ export function App() {
   const {
     orders,
     settings,
+    telegramSecrets,
     isAdmin,
     isLoggedIn,
     userEmail,
@@ -50,6 +51,7 @@ export function App() {
     updateOrderStatus,
     deleteOrder,
     updateSettings,
+    saveTelegramSecrets,
     userGoogleSignIn,
     userSignIn,
     userResetPassword,
@@ -149,6 +151,7 @@ export function App() {
         }}
         orders={orders}
         settings={settings}
+        telegramSecrets={telegramSecrets}
         onAdminSignIn={userSignIn}
         onAdminResetPassword={userResetPassword}
         onAdminSignOut={userSignOut}
@@ -157,6 +160,7 @@ export function App() {
         onUpdateEscrow={updateEscrowControl}
         onSendChat={sendChatMessage}
         onSaveSettings={updateSettings}
+        onSaveTelegramSecrets={saveTelegramSecrets}
       />
     );
   }
