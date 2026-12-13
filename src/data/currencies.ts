@@ -191,6 +191,25 @@ export interface OrderRecord {
   messages: ChatMessage[];
 }
 
+export interface SupportMessage {
+  id: string;
+  sender: 'customer' | 'admin' | 'bot';
+  text: string;
+  time: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  userUid?: string;
+  userEmail?: string;
+  userName: string;
+  status: 'open' | 'resolved';
+  createdAtMs: number;
+  updatedAtMs: number;
+  lastMessage: string;
+  messages: SupportMessage[];
+}
+
 export const FIAT_CURRENCIES: FiatCurrency[] = [
   {
     code: 'USD',
