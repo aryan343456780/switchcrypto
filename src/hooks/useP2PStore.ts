@@ -29,12 +29,15 @@ import {
   type OrderRecord,
   type OrderStatus,
   type P2PSettings,
+  type SupportMessage,
+  type SupportTicket,
 } from '../data/currencies';
 import { auth, db } from '../lib/firebase';
 import {
   formatOrderTelegramText,
   sendDirectTelegramMessage,
   sendTelegramWebhook,
+  type SupportAlertPayload,
   type TelegramEventType,
 } from '../utils/telegramNotify';
 
@@ -68,6 +71,15 @@ function isSignedInAuthUser(user: User | null): boolean {
 
 export function useP2PStore() {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [myTicketId, setMyTicketId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('switchcrypto_help_ticket_id') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [myTicket, setMyTicket] = useState<SupportTicket | null>(null);
   const [settings, setSettings] = useState<P2PSettings>(DEFAULT_SETTINGS);
   const [telegramSecrets, setTelegramSecrets] = useState<{
     botToken: string;
@@ -230,21 +242,98 @@ export function useP2PStore() {
         // ignore transient network errors
       });
     }
+
+    const recentTickets = supportTickets.filter(
+      (t) => Date.now() - (t.updatedAtMs || 0) < 12 * 60 * 60 * 1000
+    );
+    for (const ticket of recentTickets) {
+      const msgs = ticket.messages || [];
+      const lastMsg = msgs[msgs.length - 1];
+      if (!lastMsg || lastMsg.sender !== 'customer') continue;
+      const sig = `${ticket.id}:${lastMsg.id}`;
+      if (notified[ticket.id] === sig) continue;
+      notified[ticket.id] = sig;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(notified));
+      } catch {
+        // ignore
+      }
+      const text = formatOrderTelegramText('support_chat', undefined, {
+        ticketId: ticket.id,
+        senderName: ticket.userName,
+        senderEmail: ticket.userEmail,
+        message: lastMsg.text,
+      });
+      sendDirectTelegramMessage(
+        telegramSecrets.botToken,
+        telegramSecrets.chatId,
+        text
+      ).catch(() => {
+        // ignore transient errors
+      });
+    }
   }, [
     isAdmin,
     orders,
+    supportTickets,
     settings.telegramEnabled,
     settings.telegramWebhookUrl,
     telegramSecrets.botToken,
     telegramSecrets.chatId,
   ]);
 
+  // 6. Real-time Firestore listener for Help Support Chatbot tickets
+  useEffect(() => {
+    if (isAdmin) {
+      const unsub = onSnapshot(
+        collection(db, 'p2p_support'),
+        (snap) => {
+          const list = snap.docs.map((d) => d.data() as SupportTicket);
+          list.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+          setSupportTickets(list);
+          if (myTicketId) {
+            setMyTicket(list.find((t) => t.id === myTicketId) || null);
+          }
+        },
+        () => {
+          // ignore
+        }
+      );
+      return () => unsub();
+    }
+
+    setSupportTickets([]);
+    if (!myTicketId) {
+      setMyTicket(null);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      doc(db, 'p2p_support', myTicketId),
+      (snap) => {
+        if (snap.exists()) {
+          setMyTicket(snap.data() as SupportTicket);
+        } else {
+          setMyTicket(null);
+        }
+      },
+      () => {
+        // ignore
+      }
+    );
+    return () => unsub();
+  }, [isAdmin, myTicketId]);
+
   const notifyWebhookIfEnabled = useCallback(
-    (event: TelegramEventType, order?: Partial<OrderRecord>) => {
+    (
+      event: TelegramEventType,
+      order?: Partial<OrderRecord>,
+      support?: SupportAlertPayload
+    ) => {
       if (!settings.telegramEnabled || !settings.telegramWebhookUrl?.trim()) {
         return;
       }
-      const text = formatOrderTelegramText(event, order);
+      const text = formatOrderTelegramText(event, order, support);
       sendTelegramWebhook(settings.telegramWebhookUrl, event, text, order).catch(
         () => {
           // non-blocking alert
@@ -479,6 +568,134 @@ export function useP2PStore() {
     await deleteDoc(doc(db, 'p2p_orders', orderId));
   }, []);
 
+  const sendSupportMessage = useCallback(
+    async (text: string, guestName?: string, guestEmail?: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      const current = auth.currentUser;
+      const now = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const userMsg: SupportMessage = {
+        id: `sup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: 'customer',
+        text: trimmed,
+        time: now,
+      };
+
+      const senderName =
+        guestName?.trim() ||
+        current?.displayName ||
+        current?.email?.split('@')[0] ||
+        'Visitor';
+      const senderEmail = guestEmail?.trim() || current?.email || '';
+
+      if (myTicketId && myTicket) {
+        await updateDoc(doc(db, 'p2p_support', myTicketId), {
+          updatedAtMs: Date.now(),
+          lastMessage: trimmed,
+          status: 'open',
+          ...(senderEmail && !myTicket.userEmail ? { userEmail: senderEmail } : {}),
+          messages: arrayUnion(userMsg),
+        });
+        notifyWebhookIfEnabled('support_chat', undefined, {
+          ticketId: myTicketId,
+          senderName,
+          senderEmail,
+          message: trimmed,
+        });
+        return;
+      }
+
+      const ticketId = `SUP-${Math.random()
+        .toString(36)
+        .slice(2, 10)
+        .toUpperCase()}`;
+      const botAck: SupportMessage = {
+        id: `bot-${Date.now() + 1}`,
+        sender: 'bot',
+        text: `Thanks ${senderName}! Ticket ${ticketId} created. Our Support Desk & Telegram Channel have been notified — our team will reply right here shortly.`,
+        time: now,
+      };
+      const ticketPayload: SupportTicket = {
+        id: ticketId,
+        userUid: current && !current.isAnonymous ? current.uid : '',
+        userEmail: senderEmail,
+        userName: senderName,
+        status: 'open',
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now(),
+        lastMessage: trimmed,
+        messages: [userMsg, botAck],
+      };
+
+      await setDoc(doc(db, 'p2p_support', ticketId), ticketPayload);
+      try {
+        localStorage.setItem('switchcrypto_help_ticket_id', ticketId);
+      } catch {
+        // ignore
+      }
+      setMyTicketId(ticketId);
+      setMyTicket(ticketPayload);
+
+      notifyWebhookIfEnabled('support_chat', undefined, {
+        ticketId,
+        senderName,
+        senderEmail,
+        message: trimmed,
+      });
+    },
+    [myTicketId, myTicket, notifyWebhookIfEnabled]
+  );
+
+  const resetSupportTicket = useCallback(() => {
+    try {
+      localStorage.removeItem('switchcrypto_help_ticket_id');
+    } catch {
+      // ignore
+    }
+    setMyTicketId('');
+    setMyTicket(null);
+  }, []);
+
+  const replySupportTicket = useCallback(
+    async (
+      ticketId: string,
+      text: string,
+      status?: 'open' | 'resolved'
+    ) => {
+      const trimmed = text.trim();
+      if (!trimmed && !status) return;
+      const now = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const updates: Record<string, unknown> = {
+        updatedAtMs: Date.now(),
+      };
+      if (status) {
+        updates.status = status;
+      }
+      if (trimmed) {
+        const replyMsg: SupportMessage = {
+          id: `adm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          sender: 'admin',
+          text: trimmed,
+          time: now,
+        };
+        updates.lastMessage = trimmed;
+        updates.messages = arrayUnion(replyMsg);
+      }
+      await updateDoc(doc(db, 'p2p_support', ticketId), updates);
+    },
+    []
+  );
+
+  const deleteSupportTicket = useCallback(async (ticketId: string) => {
+    await deleteDoc(doc(db, 'p2p_support', ticketId));
+  }, []);
+
   const saveTelegramSecrets = useCallback(
     async (botToken: string, chatId: string) => {
       const clean = { botToken: botToken.trim(), chatId: chatId.trim() };
@@ -525,6 +742,8 @@ export function useP2PStore() {
 
   return {
     orders,
+    supportTickets,
+    mySupportTicket: myTicket,
     settings,
     telegramSecrets,
     isAdmin,
@@ -540,6 +759,10 @@ export function useP2PStore() {
     updateEscrowControl,
     updateOrderStatus,
     deleteOrder,
+    sendSupportMessage,
+    resetSupportTicket,
+    replySupportTicket,
+    deleteSupportTicket,
     updateSettings,
     saveTelegramSecrets,
     userGoogleSignIn,
