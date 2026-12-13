@@ -55,5 +55,22 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+
+    match /p2p_support/{ticketId} {
+      allow list, delete: if isAdmin();
+      allow get: if isAdmin()
+        || resource.data.userUid == ''
+        || (isSignedInUser() && resource.data.userUid == request.auth.uid);
+      allow create: if request.resource.data.id == ticketId
+        && request.resource.data.messages is list;
+      allow update: if isAdmin() || (
+        request.resource.data.id == resource.data.id
+        && request.resource.data.userUid == resource.data.userUid
+        && (
+          resource.data.userUid == ''
+          || (isSignedInUser() && resource.data.userUid == request.auth.uid)
+        )
+      );
+    }
   }
 }
