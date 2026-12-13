@@ -9,6 +9,7 @@ import {
   KeyRound,
   LogOut,
   Mail,
+  MessageSquare,
   QrCode,
   Save,
   Send,
@@ -26,6 +27,7 @@ import {
   type OrderRecord,
   type OrderStatus,
   type P2PSettings,
+  type SupportTicket,
 } from '../data/currencies';
 import { compressImageFile } from '../utils/imageUtils';
 import {
@@ -43,6 +45,7 @@ interface AdminPanelModalProps {
   adminEmail: string | null;
   onClose: () => void;
   orders: OrderRecord[];
+  supportTickets: SupportTicket[];
   settings: P2PSettings;
   telegramSecrets: { botToken: string; chatId: string };
   onAdminSignIn: (email: string, password: string) => Promise<void>;
@@ -66,6 +69,12 @@ interface AdminPanelModalProps {
     text: string,
     image?: string
   ) => Promise<void>;
+  onReplySupport: (
+    ticketId: string,
+    text: string,
+    status?: 'open' | 'resolved'
+  ) => Promise<void>;
+  onDeleteSupport: (ticketId: string) => Promise<void>;
   onSaveSettings: (next: P2PSettings) => Promise<void>;
   onSaveTelegramSecrets: (botToken: string, chatId: string) => Promise<void>;
 }
@@ -77,6 +86,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   adminEmail,
   onClose,
   orders,
+  supportTickets,
   settings,
   telegramSecrets,
   onAdminSignIn,
@@ -86,6 +96,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onDeleteOrder,
   onUpdateEscrow,
   onSendChat,
+  onReplySupport,
+  onDeleteSupport,
   onSaveSettings,
   onSaveTelegramSecrets,
 }) => {
@@ -95,7 +107,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [resetSent, setResetSent] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
-  const [tab, setTab] = useState<'orders' | 'settings'>('orders');
+  const [tab, setTab] = useState<'orders' | 'support' | 'settings'>('orders');
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [supportReplyInput, setSupportReplyInput] = useState('');
+  const [supportBusy, setSupportBusy] = useState(false);
   const [viewMode, setViewMode] = useState<'orders' | 'customers'>('orders');
   const [selectedCustomerKey, setSelectedCustomerKey] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | OrderStatus>('all');
@@ -189,9 +204,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   }, [selectedOrder?.id]);
 
+  const selectedTicket = useMemo(() => {
+    return (
+      supportTickets.find((t) => t.id === selectedTicketId) ||
+      supportTickets[0] ||
+      null
+    );
+  }, [supportTickets, selectedTicketId]);
+
   if (!open) return null;
 
   const verifyingCount = orders.filter((o) => o.status === 'verifying').length;
+  const openSupportCount = supportTickets.filter((t) => t.status === 'open').length;
   const appealedCount = orders.filter((o) => o.status === 'appealed').length;
   const completedCount = orders.filter((o) => o.status === 'completed').length;
 
@@ -359,6 +383,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     }`}
                   >
                     Orders ({orders.length})
+                  </button>
+                  <button
+                    onClick={() => setTab('support')}
+                    className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                      tab === 'support'
+                        ? 'bg-[#5D5FEF] text-white'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Help Chats ({openSupportCount > 0 ? `${openSupportCount} open` : supportTickets.length})
                   </button>
                   <button
                     onClick={() => setTab('settings')}
@@ -866,13 +901,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                    Your Telegram Chat ID (from @userinfobot)
+                    Telegram Channel / Chat ID (-100... or @channelusername)
                   </label>
                   <input
                     type="text"
                     value={chatIdInput}
                     onChange={(e) => setChatIdInput(e.target.value)}
-                    placeholder="e.g. 987654321"
+                    placeholder="e.g. @switchcrypto_alerts or -1001234567890"
                     className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 font-mono-num text-xs text-[#04020D] dark:text-white outline-none focus:border-sky-500"
                   />
                 </div>
@@ -914,6 +949,168 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
             )}
           </form>
+        ) : tab === 'support' ? (
+          /* Help Chatbot Support Tickets Tab */
+          <div className="mt-5 space-y-4">
+            {supportTickets.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-black/15 dark:border-white/15 py-16 text-center">
+                <MessageSquare className="mx-auto h-8 w-8 text-[#5D5FEF] mb-2" />
+                <div className="text-sm font-bold text-[#04020D] dark:text-white">
+                  No Help Chatbot messages yet
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  When a visitor uses the floating &quot;Help&quot; chatbot on your site, their conversation will appear here and forward to your Telegram Channel.
+                </p>
+              </div>
+            ) : (
+              <div className="grid lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-4 max-h-[540px] overflow-y-auto space-y-2.5 pr-1">
+                  {supportTickets.map((t) => {
+                    const active = selectedTicket?.id === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedTicketId(t.id)}
+                        className={`w-full text-left rounded-2xl border p-3.5 transition-all cursor-pointer ${
+                          active
+                            ? 'border-[#5D5FEF] bg-[#5D5FEF]/10'
+                            : 'border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02] hover:border-[#5D5FEF]/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="font-mono-num text-xs font-bold text-[#5D5FEF] dark:text-[#C5B5FF]">
+                            {t.id}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                              t.status === 'resolved'
+                                ? 'bg-emerald-500/15 text-emerald-500'
+                                : 'bg-amber-500/15 text-amber-500'
+                            }`}
+                          >
+                            {t.status}
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold text-[#04020D] dark:text-white truncate">
+                          {t.userName} {t.userEmail ? `(${t.userEmail})` : ''}
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-500 truncate">
+                          {t.lastMessage}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedTicket && (
+                  <div className="lg:col-span-8 rounded-2xl border border-black/10 dark:border-white/10 bg-[#F7F8FC] dark:bg-white/[0.02] p-4 flex flex-col max-h-[540px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-black/8 dark:border-white/10">
+                      <div>
+                        <div className="font-mono-num text-xs font-bold text-[#5D5FEF] dark:text-[#C5B5FF]">
+                          {selectedTicket.id} • {selectedTicket.userName}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {selectedTicket.userEmail || 'Guest Visitor'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={supportBusy}
+                          onClick={async () => {
+                            setSupportBusy(true);
+                            try {
+                              await onReplySupport(
+                                selectedTicket.id,
+                                '',
+                                selectedTicket.status === 'resolved' ? 'open' : 'resolved'
+                              );
+                            } finally {
+                              setSupportBusy(false);
+                            }
+                          }}
+                          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                        >
+                          {selectedTicket.status === 'resolved'
+                            ? 'Reopen Ticket'
+                            : 'Mark Resolved'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={supportBusy}
+                          onClick={() => onDeleteSupport(selectedTicket.id)}
+                          className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-500 cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto py-3 space-y-2.5 min-h-[260px]">
+                      {(selectedTicket.messages || []).map((m) => (
+                        <div
+                          key={m.id}
+                          className={`flex flex-col ${
+                            m.sender === 'admin' ? 'items-end' : 'items-start'
+                          }`}
+                        >
+                          <span className="text-[10px] font-semibold text-slate-400 mb-0.5">
+                            {m.sender === 'admin'
+                              ? 'Admin Support'
+                              : m.sender === 'bot'
+                              ? 'Help Bot'
+                              : selectedTicket.userName}{' '}
+                            • {m.time}
+                          </span>
+                          <div
+                            className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs ${
+                              m.sender === 'admin'
+                                ? 'bg-[#5D5FEF] text-white'
+                                : 'bg-white dark:bg-[#161524] text-[#04020D] dark:text-slate-100 border border-black/8 dark:border-white/10'
+                            }`}
+                          >
+                            {m.text}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!supportReplyInput.trim() || supportBusy) return;
+                        setSupportBusy(true);
+                        try {
+                          await onReplySupport(selectedTicket.id, supportReplyInput);
+                          setSupportReplyInput('');
+                        } finally {
+                          setSupportBusy(false);
+                        }
+                      }}
+                      className="flex gap-2 pt-3 border-t border-black/8 dark:border-white/10"
+                    >
+                      <input
+                        type="text"
+                        value={supportReplyInput}
+                        onChange={(e) => setSupportReplyInput(e.target.value)}
+                        placeholder="Type reply to customer Help Chatbot..."
+                        className="flex-1 rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none focus:border-[#5D5FEF]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!supportReplyInput.trim() || supportBusy}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#5D5FEF] hover:bg-[#6E70FF] disabled:opacity-45 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        Reply
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         ) : (
           /* Orders Tab */
           <div className="mt-5 space-y-4">
