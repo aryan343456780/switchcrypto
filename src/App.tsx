@@ -5,6 +5,7 @@ import { AuthModal } from './components/AuthModal';
 import { CheckoutModal } from './components/CheckoutModal';
 import { ConverterSection } from './components/ConverterSection';
 import { type CheckoutDraft, ExchangeWidget } from './components/ExchangeWidget';
+import { HelpChatWidget } from './components/HelpChatWidget';
 import {
   FeaturesAndReviewsSection,
   Footer,
@@ -36,6 +37,8 @@ export function App() {
   const { assets, fiatRates, isLive, refresh } = useMarketPrices();
   const {
     orders,
+    supportTickets,
+    mySupportTicket,
     settings,
     telegramSecrets,
     isAdmin,
@@ -50,6 +53,10 @@ export function App() {
     updateEscrowControl,
     updateOrderStatus,
     deleteOrder,
+    sendSupportMessage,
+    resetSupportTicket,
+    replySupportTicket,
+    deleteSupportTicket,
     updateSettings,
     saveTelegramSecrets,
     userGoogleSignIn,
@@ -150,6 +157,7 @@ export function App() {
           setIsAdminRoute(false);
         }}
         orders={orders}
+        supportTickets={supportTickets}
         settings={settings}
         telegramSecrets={telegramSecrets}
         onAdminSignIn={userSignIn}
@@ -159,6 +167,8 @@ export function App() {
         onDeleteOrder={deleteOrder}
         onUpdateEscrow={updateEscrowControl}
         onSendChat={sendChatMessage}
+        onReplySupport={replySupportTicket}
+        onDeleteSupport={deleteSupportTicket}
         onSaveSettings={updateSettings}
         onSaveTelegramSecrets={saveTelegramSecrets}
       />
@@ -399,6 +409,12 @@ export function App() {
           setCheckoutDraft(null);
           setActiveOrderId(id);
         }}
+      />
+      <HelpChatWidget
+        ticket={mySupportTicket}
+        userEmail={userEmail}
+        onSendMessage={sendSupportMessage}
+        onResetTicket={resetSupportTicket}
       />
     </div>
   );
