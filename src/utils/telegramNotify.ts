@@ -5,20 +5,44 @@ export type TelegramEventType =
   | 'proof_uploaded'
   | 'appeal_filed'
   | 'order_cancelled'
+  | 'support_chat'
   | 'test';
+
+export interface SupportAlertPayload {
+  ticketId: string;
+  senderName: string;
+  senderEmail?: string;
+  message: string;
+}
 
 export function formatOrderTelegramText(
   event: TelegramEventType,
-  order?: Partial<OrderRecord>
+  order?: Partial<OrderRecord>,
+  support?: SupportAlertPayload
 ): string {
   if (event === 'test') {
     return (
-      '✅ SwitchCrypto Telegram Alert Connected!\n' +
-      'You will now receive instant alerts when any customer places an order, uploads payment proof, or files an appeal.'
+      '✅ SwitchCrypto Telegram Channel Connected!\n' +
+      'You will now receive instant alerts here whenever a customer places an order, uploads payment proof, files an appeal, or messages the Help Support Chatbot.'
     );
   }
 
-  const headerMap: Record<Exclude<TelegramEventType, 'test'>, string> = {
+  if (event === 'support_chat') {
+    return [
+      '💬 New Help Chatbot Support Message — SwitchCrypto',
+      `Ticket: ${support?.ticketId || 'N/A'}`,
+      `Customer: ${support?.senderName || 'Visitor'}${
+        support?.senderEmail ? ` (${support.senderEmail})` : ''
+      }`,
+      `Message: ${support?.message || ''}`,
+      'Reply in Admin Panel: https://switchcrypto.onrender.com/admin',
+    ].join('\n');
+  }
+
+  const headerMap: Record<
+    Exclude<TelegramEventType, 'test' | 'support_chat'>,
+    string
+  > = {
     new_order: '🔔 New Order Placed — SwitchCrypto',
     proof_uploaded: '📸 Payment Proof Uploaded — Needs Review',
     appeal_filed: '⚖️ Escrow Appeal Filed — Urgent Review',
@@ -108,7 +132,7 @@ export async function sendDirectTelegramMessage(
   const token = botToken.trim();
   const chat = chatId.trim();
   if (!token || !chat) {
-    throw new Error('Bot Token and Chat ID are required.');
+    throw new Error('Bot Token and Channel / Chat ID are required.');
   }
 
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -123,15 +147,20 @@ export async function sendDirectTelegramMessage(
 
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(`Telegram API error (${res.status}): ${body || 'Check Bot Token and Chat ID.'}`);
+    throw new Error(
+      `Telegram API error (${res.status}): ${
+        body || 'Check Bot Token and Channel / Chat ID (make sure bot is Admin in channel).'
+      }`
+    );
   }
 }
 
 export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doPost(e) {
   var BOT_TOKEN = "PASTE_YOUR_BOT_TOKEN_HERE";
-  var CHAT_ID = "PASTE_YOUR_TELEGRAM_CHAT_ID_HERE";
+  // For Telegram Channel, use "@yourchannelusername" OR "-100xxxxxxxxxx" (and add your bot as Channel Admin)
+  var CHAT_ID = "PASTE_CHANNEL_OR_CHAT_ID_HERE";
   var data = JSON.parse(e.postData.contents || "{}");
-  var text = data.text || "New SwitchCrypto Order Alert";
+  var text = data.text || "New SwitchCrypto Alert";
   UrlFetchApp.fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage", {
     method: "post",
     contentType: "application/json",
