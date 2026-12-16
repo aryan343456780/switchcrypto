@@ -288,8 +288,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     };
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 overflow-y-auto">
-        <div className="w-full max-w-lg rounded-3xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#11101D] p-6 shadow-2xl">
+      <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 backdrop-blur-md p-3 pt-4 sm:p-5 overflow-y-auto">
+        <div className="my-auto w-full max-w-lg rounded-3xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#11101D] p-5 sm:p-6 shadow-2xl">
           <div className="flex items-center justify-between gap-2 pb-4 border-b border-black/8 dark:border-white/10">
             <div className="flex items-center gap-3">
               <button
@@ -474,8 +474,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const depositAddress = getDepositAddress(activeOrder);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
-      <div className="w-full max-w-4xl rounded-3xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#11101D] p-5 sm:p-6 shadow-2xl my-4">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 backdrop-blur-md p-3 pt-4 sm:p-5 overflow-y-auto">
+      <div className="my-auto w-full max-w-4xl rounded-3xl border border-black/10 dark:border-white/15 bg-white dark:bg-[#11101D] p-4 sm:p-6 shadow-2xl">
         {/* Header & Live Status Pill */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-black/8 dark:border-white/10">
           <div>
