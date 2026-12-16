@@ -151,6 +151,8 @@ export interface P2PSettings {
   sepaBic?: string;
   telegramEnabled?: boolean;
   telegramWebhookUrl?: string;
+  aiAutoReplyEnabled?: boolean;
+  aiWebhookUrl?: string;
   rateBelow2L: number;
   rateAbove2L: number;
   usdtTiers?: UsdtRateTiers;
