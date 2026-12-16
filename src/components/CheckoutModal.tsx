@@ -1201,49 +1201,56 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       ? 'Submitting Proof...'
                       : 'I Have Paid — Submit Payment Proof'}
                   </button>
-
-                  {/* Customer Transaction Cancel Option */}
-                  {!confirmCancel ? (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmCancel(true)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/5 hover:bg-rose-500/15 py-2.5 text-xs font-bold text-rose-500 transition-colors cursor-pointer"
-                    >
-                      <Ban className="h-3.5 w-3.5" />
-                      Cancel Transaction
-                    </button>
-                  ) : (
-                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 space-y-2">
-                      <div className="text-xs font-bold text-rose-600 dark:text-rose-300">
-                        Are you sure you want to cancel this order?
-                      </div>
-                      <input
-                        type="text"
-                        value={cancelReason}
-                        onChange={(e) => setCancelReason(e.target.value)}
-                        placeholder="Optional reason (e.g. Changed amount, Paying later)"
-                        className="w-full rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#11101D] px-2.5 py-1.5 text-xs text-[#04020D] dark:text-white outline-none"
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={handleCancelTransaction}
-                          className="flex-1 rounded-lg bg-rose-600 hover:bg-rose-500 py-2 text-xs font-bold text-white cursor-pointer"
-                        >
-                          {submitting ? 'Cancelling...' : 'Yes, Cancel Order'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmCancel(false)}
-                          className="flex-1 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-white/5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
-                        >
-                          Keep Order
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
+              </div>
+            )}
+
+            {/* Customer Transaction Cancel Option (Available before completion, including after payment slip upload) */}
+            {!isCompleted && !isCancelled && (
+              <div className="pt-1">
+                {!confirmCancel ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCancel(true)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/5 hover:bg-rose-500/15 py-2.5 text-xs font-bold text-rose-500 transition-colors cursor-pointer"
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                    Cancel Transaction
+                  </button>
+                ) : (
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 space-y-2">
+                    <div className="text-xs font-bold text-rose-600 dark:text-rose-300">
+                      Are you sure you want to cancel this order?
+                    </div>
+                    <input
+                      type="text"
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      placeholder="Optional reason (e.g. Changed amount, Paying later)"
+                      className="w-full rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-[#11101D] px-2.5 py-1.5 text-xs text-[#04020D] dark:text-white outline-none"
+                    />
+                    {submitError && (
+                      <p className="text-xs font-semibold text-rose-500">{submitError}</p>
+                    )}
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={handleCancelTransaction}
+                        className="flex-1 rounded-lg bg-rose-600 hover:bg-rose-500 py-2 text-xs font-bold text-white cursor-pointer"
+                      >
+                        {submitting ? 'Cancelling...' : 'Yes, Cancel Order'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCancel(false)}
+                        className="flex-1 rounded-lg border border-black/10 dark:border-white/15 bg-white dark:bg-white/5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                      >
+                        Keep Order
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
