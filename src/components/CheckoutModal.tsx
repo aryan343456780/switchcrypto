@@ -54,17 +54,17 @@ const ESCROW_BADGE_INFO: Record<
 > = {
   not_locked: {
     label: 'Awaiting Escrow Lock',
-    desc: 'Escrow protection can be activated by the Desk Admin.',
+    desc: 'SwitchCrypto Escrow protection is ready to secure this transaction.',
     tone: 'border-slate-400/25 bg-slate-500/10 text-slate-600 dark:text-slate-300',
   },
   escrow_held: {
-    label: 'Funds Held in Escrow',
-    desc: 'Crypto is locked in Admin-controlled Escrow pending payment settlement.',
+    label: 'Funds Secured in Escrow',
+    desc: 'Crypto is locked in SwitchCrypto Escrow pending payment settlement.',
     tone: 'border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-300',
   },
   dispute_review: {
     label: 'Escrow Dispute Review',
-    desc: 'Admin Escrow Officer is reviewing this appeal & payment proof.',
+    desc: 'An Escrow Resolution Officer is reviewing this appeal and payment proof.',
     tone: 'border-orange-500/35 bg-orange-500/10 text-orange-600 dark:text-orange-300',
   },
   escrow_released: {
@@ -74,7 +74,7 @@ const ESCROW_BADGE_INFO: Record<
   },
   escrow_refunded: {
     label: 'Escrow Refunded / Closed',
-    desc: 'Order closed or refunded under Admin Escrow review.',
+    desc: 'Order closed or refunded under SwitchCrypto Escrow Protection.',
     tone: 'border-rose-500/35 bg-rose-500/10 text-rose-600 dark:text-rose-300',
   },
   cancelled: {
@@ -589,7 +589,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     Escrow Status: {escrowMeta?.label || 'Escrow Active'}
                   </span>
                   <span className="text-[10px] uppercase tracking-wider opacity-80">
-                    Admin Controlled
+                    Escrow Protected
                   </span>
                 </div>
                 {escrowMeta?.desc && (
@@ -634,7 +634,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   Appeal Filed • Under Escrow Review
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Your appeal has been escalated to the Escrow Desk. Admin will review your payment slip and communicate via the official Escrow Desk chat on the right.
+                  Your appeal has been escalated to the Escrow Resolution Desk. An Escrow Officer will review your payment slip and communicate via the official Escrow Desk chat on the right.
                 </p>
                 {activeOrder.appealReason && (
                   <div className="rounded-xl bg-white/80 dark:bg-black/30 p-3 text-xs text-[#04020D] dark:text-white border border-black/5 dark:border-white/10">
@@ -714,7 +714,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
 
                   <p className="text-xs text-slate-600 dark:text-slate-300">
-                    Your payment proof has been submitted. Once Admin confirms receipt, your{' '}
+                    Your payment proof has been submitted. Once the Escrow Verification Desk confirms receipt, your{' '}
                     <strong>
                       {activeOrder.toAmount} {activeOrder.toCurrency}
                     </strong>{' '}
@@ -764,7 +764,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   {appealUnlocked ? (
                     <div className="space-y-2.5">
                       <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        Haven&apos;t received your crypto within 30 minutes? Submit an Appeal and our Admin Escrow Desk will step in immediately.
+                        Haven&apos;t received your crypto within 30 minutes? Submit an Appeal and our Escrow Resolution Desk will step in immediately.
                       </p>
                       <textarea
                         rows={2}

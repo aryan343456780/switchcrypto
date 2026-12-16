@@ -58,7 +58,7 @@ export const OrdersDrawer: React.FC<OrdersDrawerProps> = ({
                 No orders yet
               </div>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Create an order in the widget to upload your payment slip, chat with Admin, and receive crypto.
+                Create an order in the widget to upload your payment slip, chat with the Seller & Escrow Desk, and receive crypto.
               </p>
             </div>
           ) : (

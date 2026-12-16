@@ -33,7 +33,7 @@ const QUICK_TOPICS = [
     label: '30-Min Escrow & Appeal',
     prompt: 'How does the 30-minute timer and Appeal work?',
     instantAnswer:
-      'After uploading your payment slip, a 30-minute countdown starts. If crypto is not released within 30 minutes, "File Appeal to Escrow Desk" unlocks automatically so Admin Escrow reviews your proof.',
+      'After uploading your payment slip, a 30-minute countdown starts. If crypto is not released within 30 minutes, "File Appeal to Escrow Desk" unlocks automatically so an Escrow Officer reviews your proof.',
   },
   {
     label: 'BEP-20 vs TRC-20 Fees',
