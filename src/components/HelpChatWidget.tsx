@@ -149,7 +149,7 @@ export const HelpChatWidget: React.FC<HelpChatWidgetProps> = ({
                 </div>
                 <div className="text-[11px] text-white/85 flex items-center gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-                  {ticket ? `Ticket ${ticket.id} • Live` : 'Online • Telegram Connected'}
+                  {ticket ? `Ticket ${ticket.id} • Live` : 'Online • 24/7 Live Support'}
                 </div>
               </div>
             </div>
@@ -187,7 +187,7 @@ export const HelpChatWidget: React.FC<HelpChatWidgetProps> = ({
                 Hi! How can SwitchCrypto Help you today?
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Pick a quick topic or type a message below — your message is forwarded instantly to our Support Desk &amp; Telegram channel.
+                Pick a quick topic or type your question below — a live support specialist will assist you right here.
               </p>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {QUICK_TOPICS.map((topic) => (
