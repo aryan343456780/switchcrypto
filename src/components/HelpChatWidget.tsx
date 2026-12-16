@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Bot,
   Headphones,
   MessageCircleQuestion,
   RotateCcw,
@@ -183,7 +182,7 @@ export const HelpChatWidget: React.FC<HelpChatWidgetProps> = ({
             {/* Welcome Card */}
             <div className="rounded-2xl border border-black/8 dark:border-white/10 bg-white dark:bg-[#161524] p-3 text-xs space-y-2">
               <div className="flex items-center gap-1.5 font-bold text-[#04020D] dark:text-white">
-                <Bot className="h-4 w-4 text-[#5D5FEF]" />
+                <Headphones className="h-4 w-4 text-[#5D5FEF]" />
                 Hi! How can SwitchCrypto Help you today?
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -248,8 +247,8 @@ export const HelpChatWidget: React.FC<HelpChatWidgetProps> = ({
                       </>
                     ) : (
                       <>
-                        <Bot className="h-3 w-3 text-[#5D5FEF]" />
-                        <span>Help Bot</span>
+                        <Headphones className="h-3 w-3 text-[#5D5FEF]" />
+                        <span>Support Desk</span>
                       </>
                     )}
                     <span>• {msg.time}</span>
