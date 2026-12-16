@@ -493,11 +493,11 @@ export function useP2PStore() {
         minute: '2-digit',
       });
       const statusLabelMap: Record<EscrowStatus, string> = {
-        not_locked: 'Not Locked',
-        escrow_held: 'Funds Held in Escrow',
-        dispute_review: 'Dispute Under Escrow Review',
-        escrow_released: 'Escrow Released',
-        escrow_refunded: 'Escrow Refunded',
+        not_locked: 'Standard Verification',
+        escrow_held: 'Funds Secured in Escrow',
+        dispute_review: 'Escrow Dispute Review in Progress',
+        escrow_released: 'Escrow Released — Crypto Dispatched',
+        escrow_refunded: 'Escrow Closed / Refunded',
         cancelled: 'Escrow Closed',
       };
       const cleanNote = escrowMessage?.trim() || '';
@@ -506,7 +506,7 @@ export function useP2PStore() {
         sender: 'escrow',
         text: cleanNote
           ? `[${statusLabelMap[escrowStatus]}] ${cleanNote}`
-          : `Escrow status updated by Admin: ${statusLabelMap[escrowStatus]}`,
+          : `Escrow Protection Update: ${statusLabelMap[escrowStatus]}.`,
         time: now,
       };
       const updates: Record<string, unknown> = {
