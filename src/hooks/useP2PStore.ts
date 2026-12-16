@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   GoogleAuthProvider,
   getRedirectResult,
@@ -94,6 +94,14 @@ export function useP2PStore() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
+  const pendingAiTimersRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    const timers = pendingAiTimersRef.current;
+    return () => {
+      Object.values(timers).forEach((t) => window.clearTimeout(t));
+    };
+  }, []);
 
   const isLoggedIn = isSignedInAuthUser(authUser);
 
@@ -491,44 +499,69 @@ export function useP2PStore() {
         text.trim() &&
         !image
       ) {
-        const existing = orders.find((o) => o.id === orderId);
-        const aiRole =
-          existing?.status === 'appealed' || detectEscrowTopic(text)
-            ? 'escrow'
-            : 'seller';
-        const recentHistory = (existing?.messages || []).slice(-20).map((m) => ({
-          role: m.sender,
-          text: m.text,
-        }));
-        generateAiDeskReply({
-          role: aiRole,
-          message: text,
-          order: existing,
-          settings,
-          recentHistory,
-        })
-          .then((replyText) => {
-            if (!replyText.trim()) return;
-            const replyTime = new Date().toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
+        const timerKey = `order:${orderId}`;
+        if (pendingAiTimersRef.current[timerKey]) {
+          window.clearTimeout(pendingAiTimersRef.current[timerKey]);
+        }
+        const delayMs = 30000 + Math.floor(Math.random() * 6000);
+        const capturedText = text.trim();
+        const capturedSettings = settings;
+        const capturedTriggerId = msg.id;
+
+        pendingAiTimersRef.current[timerKey] = window.setTimeout(async () => {
+          delete pendingAiTimersRef.current[timerKey];
+          try {
+            const snap = await getDoc(doc(db, 'p2p_orders', orderId));
+            if (!snap.exists()) return;
+            const fresh = snap.data() as OrderRecord;
+            if (fresh.status === 'cancelled' || fresh.status === 'completed') {
+              return;
+            }
+            const msgs = fresh.messages || [];
+            const triggerIdx = msgs.findIndex((m) => m.id === capturedTriggerId);
+            if (
+              triggerIdx >= 0 &&
+              msgs
+                .slice(triggerIdx + 1)
+                .some((m) => m.sender === 'admin' || m.sender === 'escrow')
+            ) {
+              return;
+            }
+            const aiRole =
+              fresh.status === 'appealed' || detectEscrowTopic(capturedText)
+                ? 'escrow'
+                : 'seller';
+            const recentHistory = msgs.slice(-20).map((m) => ({
+              role: m.sender,
+              text: m.text,
+            }));
+            const replyText = await generateAiDeskReply({
+              role: aiRole,
+              message: capturedText,
+              order: fresh,
+              settings: capturedSettings,
+              recentHistory,
             });
+            if (!replyText.trim()) return;
             const aiMsg: ChatMessage = {
               id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               sender: aiRole === 'escrow' ? 'escrow' : 'admin',
               text: replyText.trim(),
-              time: replyTime,
+              time: new Date().toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
             };
-            return updateDoc(doc(db, 'p2p_orders', orderId), {
+            await updateDoc(doc(db, 'p2p_orders', orderId), {
               messages: arrayUnion(aiMsg),
             });
-          })
-          .catch(() => {
+          } catch {
             // non-blocking AI reply
-          });
+          }
+        }, delayMs);
       }
     },
-    [orders, settings]
+    [settings]
   );
 
   const updateEscrowControl = useCallback(
@@ -640,6 +673,67 @@ export function useP2PStore() {
         'Visitor';
       const senderEmail = guestEmail?.trim() || current?.email || '';
 
+      const scheduleSupportAiReply = (
+        ticketIdToUse: string,
+        triggerMsgId: string,
+        promptText: string
+      ) => {
+        if (settings.aiAutoReplyEnabled === false) return;
+        const timerKey = `support:${ticketIdToUse}`;
+        if (pendingAiTimersRef.current[timerKey]) {
+          window.clearTimeout(pendingAiTimersRef.current[timerKey]);
+        }
+        const delayMs = 30000 + Math.floor(Math.random() * 6000);
+        const capturedSettings = settings;
+
+        pendingAiTimersRef.current[timerKey] = window.setTimeout(async () => {
+          delete pendingAiTimersRef.current[timerKey];
+          try {
+            const snap = await getDoc(doc(db, 'p2p_support', ticketIdToUse));
+            if (!snap.exists()) return;
+            const fresh = snap.data() as SupportTicket;
+            if (fresh.status === 'resolved') return;
+            const msgs = fresh.messages || [];
+            const triggerIdx = msgs.findIndex((m) => m.id === triggerMsgId);
+            if (
+              triggerIdx >= 0 &&
+              msgs
+                .slice(triggerIdx + 1)
+                .some((m) => m.sender === 'admin' || m.sender === 'bot')
+            ) {
+              return;
+            }
+            const recentHistory = msgs.slice(-20).map((m) => ({
+              role: m.sender,
+              text: m.text,
+            }));
+            const replyText = await generateAiDeskReply({
+              role: 'help',
+              message: promptText,
+              ticketId: ticketIdToUse,
+              settings: capturedSettings,
+              recentHistory,
+            });
+            if (!replyText.trim()) return;
+            const botReply: SupportMessage = {
+              id: `bot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              sender: 'bot',
+              text: replyText.trim(),
+              time: new Date().toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            };
+            await updateDoc(doc(db, 'p2p_support', ticketIdToUse), {
+              updatedAtMs: Date.now(),
+              messages: arrayUnion(botReply),
+            });
+          } catch {
+            // non-blocking AI reply
+          }
+        }, delayMs);
+      };
+
       if (myTicketId && myTicket) {
         await updateDoc(doc(db, 'p2p_support', myTicketId), {
           updatedAtMs: Date.now(),
@@ -654,39 +748,7 @@ export function useP2PStore() {
           senderEmail,
           message: trimmed,
         });
-
-        if (settings.aiAutoReplyEnabled !== false) {
-          const recentHistory = (myTicket.messages || []).slice(-20).map((m) => ({
-            role: m.sender,
-            text: m.text,
-          }));
-          generateAiDeskReply({
-            role: 'help',
-            message: trimmed,
-            ticketId: myTicketId,
-            settings,
-            recentHistory,
-          })
-            .then((replyText) => {
-              if (!replyText.trim()) return;
-              const botReply: SupportMessage = {
-                id: `bot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                sender: 'bot',
-                text: replyText.trim(),
-                time: new Date().toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                }),
-              };
-              return updateDoc(doc(db, 'p2p_support', myTicketId), {
-                updatedAtMs: Date.now(),
-                messages: arrayUnion(botReply),
-              });
-            })
-            .catch(() => {
-              // non-blocking AI reply
-            });
-        }
+        scheduleSupportAiReply(myTicketId, userMsg.id, trimmed);
         return;
       }
 
@@ -694,21 +756,6 @@ export function useP2PStore() {
         .toString(36)
         .slice(2, 10)
         .toUpperCase()}`;
-      const initialReplyText =
-        settings.aiAutoReplyEnabled !== false
-          ? await generateAiDeskReply({
-              role: 'help',
-              message: trimmed,
-              ticketId,
-              settings,
-            })
-          : `Thank you, ${senderName}! Support ticket ${ticketId} has been opened and assigned to our Support Desk. A specialist will reply right here shortly.`;
-      const botAck: SupportMessage = {
-        id: `bot-${Date.now() + 1}`,
-        sender: 'bot',
-        text: initialReplyText,
-        time: now,
-      };
       const ticketPayload: SupportTicket = {
         id: ticketId,
         userUid: current && !current.isAnonymous ? current.uid : '',
@@ -718,7 +765,7 @@ export function useP2PStore() {
         createdAtMs: Date.now(),
         updatedAtMs: Date.now(),
         lastMessage: trimmed,
-        messages: [userMsg, botAck],
+        messages: [userMsg],
       };
 
       await setDoc(doc(db, 'p2p_support', ticketId), ticketPayload);
@@ -736,6 +783,7 @@ export function useP2PStore() {
         senderEmail,
         message: trimmed,
       });
+      scheduleSupportAiReply(ticketId, userMsg.id, trimmed);
     },
     [myTicketId, myTicket, settings, notifyWebhookIfEnabled]
   );
