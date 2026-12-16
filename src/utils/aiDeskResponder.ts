@@ -28,7 +28,7 @@ function isHindiOrHinglish(text: string): boolean {
 function isPureGreetingOrPresenceCheck(msg: string): boolean {
   const cleaned = msg.trim().toLowerCase().replace(/[!?. ,]+$/g, '');
   if (
-    /^(hi+|hello+|hey+|hii+|hy|hlo|hlw|namaste|namaskar|salam|salaam|good\s*(morning|afternoon|evening)|yo|bro|bhai|sir|hello\s*sir|hi\s*sir|hi\s*there|hello\s*there|hi\s*bhai)$/i.test(
+    /^(?:[\s]*(?:hi+|hii+|hy+|hey+|hay+|hlo+|hlw+|hllo+|helo+|heloo+|hello+|hellow+|namaste|namaskar|salam|salaam|good\s*(?:morning|afternoon|evening)|yo|bro|bhai|sir|ji))+$/i.test(
       cleaned
     )
   ) {
@@ -114,46 +114,37 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
 
   // 1. Order-specific Seller / Escrow Desk intelligence
   if ((ctx.role === 'seller' || ctx.role === 'escrow') && ord) {
-    const orderTag = ord.id ? `Order ${ord.id}` : 'your order';
     const payAmt = `${ord.fromAmount ?? ''} ${ord.fromCurrency ?? ''}`.trim();
     const recvAmt = `${ord.toAmount ?? ''} ${ord.toCurrency ?? ''}`.trim();
-    const pair = `${payAmt} → ${recvAmt} (${ord.network || 'Network'})`;
     const payWhere = buildPaymentDestinationHint(ord, ctx.settings, hinglish);
-    const introPrefix = isFirstReply ? `${orderTag} (${pair}): ` : '';
 
-    // 1a. Warm greeting / "online ho?" (human short greeting — only answers the greeting, no promo)
+    // 1a. Warm greeting / "online ho?" (natural human message — no order boilerplate)
     if (ctx.role !== 'escrow' && isPureGreetingOrPresenceCheck(msg)) {
       if (ord.status === 'awaiting_payment' || ord.status === 'rejected') {
         return pickUniqueReply(
           hinglish
             ? [
-                isFirstReply
-                  ? `Haan ji, online hoon (${orderTag}: ${payAmt} → ${recvAmt}). Boliye kya help chahiye?`
-                  : `Haan ji, boliye?`,
-                `Ji online hoon, bataiye?`,
+                `Haan ji, boliye?`,
+                `Namaste, bataiye kya help chahiye?`,
               ]
             : [
-                isFirstReply
-                  ? `Hi! I'm online (${orderTag}: ${payAmt} → ${recvAmt}). How can I help?`
-                  : `Yes, I'm here. Go ahead!`,
-                `Online now — what can I help with?`,
+                `Hello! How can I help?`,
+                `Hi, yes I'm here — what would you like to know?`,
               ],
           priorReplies,
-          hinglish ? `Haan ji, boliye?` : `Yes, how can I help?`
+          hinglish ? `Ji boliye?` : `Yes, how can I help?`
         );
       }
       if (ord.status === 'verifying') {
         return pickUniqueReply(
           hinglish
             ? [
-                isFirstReply
-                  ? `Haan ji, ${orderTag} ka payment proof check ho raha hai.`
-                  : `Haan ji, boliye?`,
+                `Haan ji, aapka proof check kar rahe hain.`,
+                `Ji boliye?`,
               ]
             : [
-                isFirstReply
-                  ? `Hi! Checking your payment proof for ${orderTag} now.`
-                  : `Yes, I'm here. Go ahead!`,
+                `Hi! Checking your payment proof now.`,
+                `Yes, I'm here — go ahead.`,
               ],
           priorReplies,
           hinglish ? `Haan ji, boliye?` : `Yes, I'm here.`
@@ -161,8 +152,8 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       }
       if (ord.status === 'completed') {
         return hinglish
-          ? `${isFirstReply ? `${orderTag}: ` : ''}Haan ji, aapka ${recvAmt} already bhej diya gaya hai.`
-          : `Hi! Your ${recvAmt} has already been dispatched.`;
+          ? `Haan ji, aapka ${recvAmt} already bhej diya gaya hai.`
+          : `Hi! Your ${recvAmt} has already been sent.`;
       }
     }
 
@@ -170,10 +161,10 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     if (ctx.role === 'escrow' || ord.status === 'appealed' || detectEscrowTopic(msg)) {
       if (ord.status === 'completed') {
         return hinglish
-          ? `${orderTag} pehle hi complete ho chuka hai aur ${recvAmt} aapke wallet me bhej diya gaya hai${
+          ? `Aapka ${recvAmt} already aapke wallet me bhej diya gaya hai${
               ord.txHash ? ` (TxHash: ${ord.txHash})` : ''
             }.`
-          : `${orderTag} is already completed and dispatched to your wallet${
+          : `Your ${recvAmt} has already been sent to your wallet${
               ord.txHash ? ` (TxHash: ${ord.txHash})` : ''
             }.`;
       }
@@ -181,21 +172,21 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
         return pickUniqueReply(
           hinglish
             ? [
-                `Aapka Escrow appeal active hai — Escrow Officer aapka payment slip${
-                  ord.utrNumber ? ` (UTR: ${ord.utrNumber})` : ''
-                } check kar rahe hain. Confirm hote hi ${recvAmt} release ho jayega.`,
-                `Chinta mat kijiye, Escrow team bank statement se aapka UTR match kar rahi hai. Verification complete hote hi crypto transfer ho jayega.`,
+                `Aapka appeal check ho raha hai — UTR${
+                  ord.utrNumber ? ` (${ord.utrNumber})` : ''
+                } match hote hi ${recvAmt} release ho jayega.`,
+                `Chinta mat kijiye, statement check karke turant crypto release kar diya jayega.`,
               ]
             : [
-                `Your appeal is under active Escrow review. Our Escrow Officer is checking your payment proof${
-                  ord.utrNumber ? ` (Ref: ${ord.utrNumber})` : ''
-                } and will release ${recvAmt} once verified.`,
-                `Our Escrow team is auditing the bank settlement right now — you'll receive ${recvAmt} as soon as it clears.`,
+                `Your appeal is under review — once your proof${
+                  ord.utrNumber ? ` (${ord.utrNumber})` : ''
+                } clears, we'll release ${recvAmt}.`,
+                `Reviewing the settlement now — you'll receive ${recvAmt} as soon as it clears.`,
               ],
           priorReplies,
           hinglish
-            ? `Escrow review chal raha hai — verify hote hi turant release ho jayega.`
-            : `Escrow review is in progress — we will release as soon as the settlement clears.`
+            ? `Review chal raha hai — verify hote hi release ho jayega.`
+            : `Review is in progress — will release once cleared.`
         );
       }
       if (ord.status === 'verifying') {
@@ -205,23 +196,23 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
           Math.ceil((anchor + VERIFY_WINDOW_MS - Date.now()) / 60000)
         );
         return hinglish
-          ? `${introPrefix}Aapka payment SwitchCrypto Escrow Protection ke andar bilkul safe hai. Abhi verification chal rahi hai${
+          ? `Payment safe hai, abhi verification chal rahi hai${
               remMins > 0
-                ? ` — agar ${remMins} min me release na ho toh File Appeal button khud unlock ho jayega.`
-                : ' — 30 min poore ho chuke hain, aap neeche File Appeal kar sakte hain.'
+                ? ` — ${remMins} min me release na ho toh File Appeal unlock ho jayega.`
+                : ' — aap neeche File Appeal kar sakte hain.'
             }`
-          : `${introPrefix}Your trade is protected by SwitchCrypto Escrow. Verification is underway${
+          : `Your trade is Escrow-protected and verifying now${
               remMins > 0
-                ? ` (${remMins}m left before File Appeal unlocks automatically).`
-                : ' — 30 minutes have passed so you can click File Appeal below.'
+                ? ` (${remMins}m left before File Appeal unlocks).`
+                : ' — you can click File Appeal below.'
             }`;
       }
       return hinglish
-        ? `${introPrefix}SwitchCrypto Escrow aapke crypto ko lock karke rakhta hai jab tak exact ${payAmt} payment verify na ho jaye. Payment proof upload karte hi 30-min protection timer chalu ho jata hai.`
-        : `${introPrefix}SwitchCrypto Escrow secures your crypto until your ${payAmt} payment is verified. Your 30-minute protection timer starts automatically once you submit proof.`;
+        ? `Proof upload hone tak aapka crypto Escrow me lock rehta hai, verify hote hi release hota hai.`
+        : `Crypto stays locked in Escrow until your payment proof is verified.`;
     }
 
-    // 1c. Split payment / Different or multiple accounts / UPI 1L limit questions (check BEFORE generic "payment"!)
+    // 1c. Split payment / Different or multiple accounts / UPI 1L limit questions
     if (
       /\b(dusre|doosre|dusra|doosra|alag|multiple|split|ek\s*sath|another|other|2\s*account|two|friend|family|dost|kisi\s*aur|part|installment|aount|acount|limit|1\s*lakh|100k|exceed)\b/i.test(
         msg
@@ -230,11 +221,11 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       return pickUniqueReply(
         hinglish
           ? [
-              `${introPrefix}Haan, aap apne dusre account se ya 2 parts me split karke pay kar sakte hain — bas total exact ${payAmt} bhej kar dono screenshots + UTR upload kar dein.`,
+              `Haan, aap apne dusre account se ya 2 parts me split karke pay kar sakte hain — bas total exact ${payAmt} bhej kar dono screenshots + UTR upload kar dein.`,
               `Ji haan, apne hi dusre account se pay kar sakte hain, bas dono receipts upload kar dijiyega.`,
             ]
           : [
-              `${introPrefix}Yes, you can pay from another personal account or split into two transfers totaling exact ${payAmt} — just upload both screenshots & UTR IDs.`,
+              `Yes, you can pay from another personal account or split into two transfers totaling exact ${payAmt} — just upload both screenshots & UTR IDs.`,
               `Yes, splitting across your own accounts is fine as long as the total matches ${payAmt} and you attach all receipts.`,
             ],
         priorReplies,
@@ -254,11 +245,11 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
         return pickUniqueReply(
           hinglish
             ? [
-                `${introPrefix}Proof upload hone ke baad verify hone me 5 se 10 minute lagte hain.`,
+                `Proof upload hone ke baad verify hone me 5 se 10 minute lagte hain.`,
                 `Abhi check chal raha hai — 5–10 min me ${recvAmt} release ho jayega.`,
               ]
             : [
-                `${introPrefix}Verification takes about 5–10 minutes after proof upload.`,
+                `Verification takes about 5–10 minutes after proof upload.`,
                 `Checking your proof now — usually releases within 5–10 minutes.`,
               ],
           priorReplies,
@@ -270,11 +261,11 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       return pickUniqueReply(
         hinglish
           ? [
-              `${introPrefix}Payment aur UTR upload karne ke 5 se 10 minute me USDT aa jayega.`,
+              `Payment aur UTR upload karne ke 5 se 10 minute me aa jayega.`,
               `Usually 5–10 minute lagte hain verification me.`,
             ]
           : [
-              `${introPrefix}Usually 5–10 minutes after you upload the payment screenshot and UTR.`,
+              `Usually 5–10 minutes after you upload the payment screenshot and UTR.`,
               `About 5–10 minutes once the receipt is submitted.`,
             ],
         priorReplies,
@@ -287,11 +278,11 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       return pickUniqueReply(
         hinglish
           ? [
-              `${introPrefix}Service charge 0% hai — ${payAmt} par aapko exact ${recvAmt} milega.`,
+              `Service charge 0% hai — ${payAmt} par aapko exact ${recvAmt} milega.`,
               `Koi extra cut nahi hai, poora ${recvAmt} aayega.`,
             ]
           : [
-              `${introPrefix}Service fee is 0% — you will get exact ${recvAmt}.`,
+              `Service fee is 0% — you will get exact ${recvAmt}.`,
               `No extra charges, you receive the full ${recvAmt}.`,
             ],
         priorReplies,
@@ -302,10 +293,10 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     // 1f. Wallet / Address / Network check
     if (/\b(wallet|address|bep20|trc20|erc20|sol|network|galat\s*address|change\s*address)\b/i.test(msg)) {
       return hinglish
-        ? `${introPrefix}Aapka ${ord.network || ''} wallet (${
+        ? `Aapka ${ord.network || ''} wallet (${
             ord.walletAddress ? `${ord.walletAddress.slice(0, 8)}...${ord.walletAddress.slice(-6)}` : ''
-          }) saved hai. Galat ho toh order cancel karke naya bana lein.`
-        : `${introPrefix}Your ${ord.network || ''} wallet (${
+          }) saved hai. Galat ho toh cancel karke naya bana lein.`
+        : `Your ${ord.network || ''} wallet (${
             ord.walletAddress ? `${ord.walletAddress.slice(0, 8)}...${ord.walletAddress.slice(-6)}` : ''
           }) is saved. Cancel and re-order if you need to change it.`;
     }
@@ -320,13 +311,13 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
         return pickUniqueReply(
           hinglish
             ? [
-                `${introPrefix}UPI ID ${
+                `UPI ID ${
                   ctx.settings?.upiId || 'switchp2p@ptyes'
                 } copy karke kisi dusre UPI app se try karein, ya 2 parts me bhej dein.`,
                 `Dusre UPI app se try karein ya 2 chhote transfers me pay kar dein.`,
               ]
             : [
-                `${introPrefix}Try copying UPI ID ${
+                `Try copying UPI ID ${
                   ctx.settings?.upiId || 'switchp2p@ptyes'
                 } into another UPI app, or split into two smaller transfers.`,
                 `Another UPI app or splitting into two smaller amounts usually works.`,
@@ -339,11 +330,11 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
         return pickUniqueReply(
           hinglish
             ? [
-                `${introPrefix}Step 2 me screenshot select karein, 12-digit UTR daalein aur submit button dabayein.`,
+                `Step 2 me screenshot select karein, 12-digit UTR daalein aur submit button dabayein.`,
                 `Yahi chat ke image icon se bhi screenshot bhej sakte hain.`,
               ]
             : [
-                `${introPrefix}Attach your screenshot & 12-digit UTR in Step 2 and click Submit.`,
+                `Attach your screenshot & 12-digit UTR in Step 2 and click Submit.`,
               ],
           priorReplies,
           hinglish ? `Step 2 me screenshot aur UTR submit kar dein.` : `Submit screenshot & UTR in Step 2.`
@@ -354,8 +345,8 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     // 1h. Trust / Safety concern
     if (/\b(trust|real|fake|safe|guarantee|bharosa|pakka|sure|confirm)\b/i.test(msg)) {
       return hinglish
-        ? `${introPrefix}Order Escrow me safe hai — UTR verify hote hi crypto release ho jata hai.`
-        : `${introPrefix}Your order is Escrow-protected and dispatches right after UTR verification.`;
+        ? `Bilkul safe hai — UTR verify hote hi crypto release ho jata hai.`
+        : `Completely safe — crypto dispatches right after payment verification.`;
     }
 
     // 1i. Buyer asks us to wait while they pay
@@ -427,15 +418,11 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
         return pickUniqueReply(
           hinglish
             ? [
-                isFirstReply
-                  ? `${introPrefix}Haan, ${payAmt} ke liye ${payWhere}, aur screenshot + UTR upload kar dein.`
-                  : `Haan kar dijiye — ${payWhere}, phir screenshot upload kar dein.`,
+                `Haan, ${payAmt} ke liye ${payWhere}, aur screenshot + UTR upload kar dein.`,
                 `Ji, Step 1 details par pay karke screenshot daal dein.`,
               ]
             : [
-                isFirstReply
-                  ? `${introPrefix}Yes, pay ${payAmt} — ${payWhere}, then upload your screenshot & UTR.`
-                  : `Yes, go ahead and ${payWhere}, then upload your receipt.`,
+                `Yes, pay ${payAmt} — ${payWhere}, then upload your screenshot & UTR.`,
                 `Details are in Step 1 — upload your screenshot once paid.`,
               ],
           priorReplies,
@@ -452,20 +439,16 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       );
     }
 
-    // 1m. Natural human fallback when a free-form message doesn't match fixed keywords
+    // 1m. Natural human fallback when a free-form message doesn't match fixed keywords (zero order boilerplate!)
     return pickUniqueReply(
       hinglish
         ? [
-            isFirstReply
-              ? `${orderTag} (${pair}) active hai — bataiye kya puchna hai?`
-              : `Thoda clear likhein kya puchna chahte hain?`,
-            `Samjha nahi bhai, exact kya puchna hai?`,
+            `Ji boliye, kya help chahiye?`,
+            `Thoda clear likhein kya puchna chahte hain?`,
           ]
         : [
-            isFirstReply
-              ? `${orderTag} (${pair}) is open — what would you like to know?`
-              : `Could you clarify what you'd like to check?`,
-            `Not sure I caught that — what specific detail do you need?`,
+            `Yes, how can I help?`,
+            `Could you clarify what you'd like to check?`,
           ],
       priorReplies,
       hinglish ? `Boliye kya help chahiye?` : `How can I help?`
@@ -591,10 +574,8 @@ export async function generateAiDeskReply(
         } at SwitchCrypto. ` +
         `Answer ONLY what the user specifically asked in 1 short sentence (max 18 words) in their exact language (English, Hindi, or Hinglish). ` +
         `NEVER add unrequested promotions, extra fees, or 30-min escrow lectures unless asked. ` +
-        `Only include full order/UPI details (${
-          ctx.settings.upiId || 'switchp2p@ptyes'
-        }) on the FIRST reply or if asked where to pay; on follow-ups talk naturally like a human without repeating earlier messages. ` +
-        `NEVER say "Admin" or mention Telegram.`;
+        `NEVER start with "Order SW-..." or brackets like "(500 USD -> ...)" — talk naturally like a normal human texting in 1 short sentence (max 15 words) in the user's language (English, Hindi, or Hinglish). ` +
+        `Answer ONLY what was asked; never add unrequested promo, fees, or timer text. NEVER mention "Admin" or Telegram.`;
 
       const res = await fetch(webhook, {
         method: 'POST',
