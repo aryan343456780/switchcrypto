@@ -39,6 +39,14 @@ function isPureGreetingOrPresenceCheck(msg: string): boolean {
   );
 }
 
+function isAcknowledgement(msg: string): boolean {
+  const cleaned = msg.trim().toLowerCase();
+  if (!cleaned) return false;
+  return /^(?:[\s,!?.]*(?:ok+|okay|okk|k+|thk|theek|thik|hai|thanks|thank\s*you|tq|ty|shukriya|dhanyavaad|accha|achha|acha|hmm+|hn+|ha+|haan+|ji|yes|yep|sure|samajh\s*gaya|got\s*it|cool|nice|great|bhai|sir|bro))+[!?. ]*$/i.test(
+    cleaned
+  );
+}
+
 function wasRecentlySaid(
   candidate: string,
   priorReplies: string[]
@@ -396,12 +404,8 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
         : `You can cancel this order anytime before completion using the "Cancel Transaction" button on the left panel.`;
     }
 
-    // 1k. Short acknowledgements / thanks / ok ("ok", "thanks", "theek hai")
-    if (
-      /^(ok+|okay|okk|k+|thk|theek|thik|thanks|thank\s*you|tq|ty|shukriya|dhanyavaad|accha|achha|acha|hmm+|hn+|ha+|haan+|ji|yes|yep|sure|samajh\s*gaya|got\s*it|cool|nice|great)[!?. ]*(bhai|sir|bro)?[!?. ]*$/i.test(
-        msg
-      )
-    ) {
+    // 1k. Short acknowledgements / thanks / ok ("ok", "ok thanks", "theek hai")
+    if (isAcknowledgement(msg)) {
       return pickUniqueReply(
         hinglish
           ? [
@@ -532,11 +536,7 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     );
   }
 
-  if (
-    /^(ok+|okay|okk|k+|thk|theek|thik|thanks|thank\s*you|tq|ty|shukriya|dhanyavaad|accha|achha|acha|hmm+|hn+|ha+|haan+|ji|yes|yep|sure|samajh\s*gaya|got\s*it|cool|nice|great)[!?. ]*(bhai|sir|bro)?[!?. ]*$/i.test(
-      msg
-    )
-  ) {
+  if (isAcknowledgement(msg)) {
     return pickUniqueReply(
       hinglish
         ? [
