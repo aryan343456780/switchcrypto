@@ -496,7 +496,7 @@ export function useP2PStore() {
           existing?.status === 'appealed' || detectEscrowTopic(text)
             ? 'escrow'
             : 'seller';
-        const recentHistory = (existing?.messages || []).slice(-6).map((m) => ({
+        const recentHistory = (existing?.messages || []).slice(-20).map((m) => ({
           role: m.sender,
           text: m.text,
         }));
@@ -656,7 +656,7 @@ export function useP2PStore() {
         });
 
         if (settings.aiAutoReplyEnabled !== false) {
-          const recentHistory = (myTicket.messages || []).slice(-6).map((m) => ({
+          const recentHistory = (myTicket.messages || []).slice(-20).map((m) => ({
             role: m.sender,
             text: m.text,
           }));
