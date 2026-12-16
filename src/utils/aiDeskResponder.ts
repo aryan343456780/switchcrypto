@@ -141,7 +141,13 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
         )}. Please let us know if you need help completing payment, uploading your receipt, or checking verification.`;
   }
 
-  // 2. Help Desk general AI intents
+  // 2. Help Desk general AI intents (check network fees before generic "kitna" rate matches)
+  if (/\b(fee|fees|charge|bep|bep20|trc|trc20|erc|erc20|sol|network|gas)\b/i.test(msg)) {
+    return hinglish
+      ? `SwitchCrypto par Service & Processing fee bilkul 0% hai! Sirf real blockchain network fee lagti hai: BEP-20 par $0.05, SOL par $0.01, TRC-20 par $1.00, aur ERC-20 par $2.50.`
+      : `Service & processing fees are 0%. Only the live blockchain network fee applies: BEP-20 ($0.05), SOL ($0.01), TRC-20 ($1.00), and ERC-20 ($2.50).`;
+  }
+
   if (/\b(rate|price|kitna|kitne|cost|usdt|inr|card|upi)\b/i.test(msg)) {
     const tiers = ctx.settings.usdtTiers;
     const lowRate = tiers?.tier1kTo10k ?? 105.65;
@@ -149,12 +155,6 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     return hinglish
       ? `USDT UPI rates amount ke hisab se auto-adjust hote hain: ₹1,000–₹9,999 par ₹${lowRate}/USDT se lekar ₹2,00,000+ par ₹${highRate}/USDT tak — aur Visa/Mastercard par rate 1% kam milta hai. Service fee bilkul 0% hai!`
       : `USDT rates automatically adjust by order size: from ₹${lowRate}/USDT under ₹10,000 down to ₹${highRate}/USDT for ₹2,00,000+ via UPI (and 1% lower on Visa/Mastercard), with 0% service fee!`;
-  }
-
-  if (/\b(fee|fees|charge|bep|trc|erc|sol|network|gas)\b/i.test(msg)) {
-    return hinglish
-      ? `SwitchCrypto par Service & Processing fee bilkul 0% hai! Sirf real blockchain network fee lagti hai: BEP-20 par $0.05, SOL par $0.01, TRC-20 par $1.00, aur ERC-20 par $2.50.`
-      : `Service & processing fees are 0%. Only the live blockchain network fee applies: BEP-20 ($0.05), SOL ($0.01), TRC-20 ($1.00), and ERC-20 ($2.50).`;
   }
 
   if (/\b(cancel|stop|refund)\b/i.test(msg)) {
