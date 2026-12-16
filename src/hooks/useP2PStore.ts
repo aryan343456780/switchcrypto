@@ -615,7 +615,7 @@ export function useP2PStore() {
       const botAck: SupportMessage = {
         id: `bot-${Date.now() + 1}`,
         sender: 'bot',
-        text: `Thanks ${senderName}! Ticket ${ticketId} created. Our Support Desk & Telegram Channel have been notified — our team will reply right here shortly.`,
+        text: `Thank you, ${senderName}! Support ticket ${ticketId} has been opened and assigned to our Support Desk. A specialist will reply right here shortly.`,
         time: now,
       };
       const ticketPayload: SupportTicket = {
