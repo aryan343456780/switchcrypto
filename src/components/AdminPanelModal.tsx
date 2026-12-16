@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BellRing,
+  Bot,
   Check,
   CheckCircle2,
   Clock,
@@ -15,6 +16,7 @@ import {
   Send,
   Settings,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   Users,
@@ -30,6 +32,10 @@ import {
   type SupportTicket,
 } from '../data/currencies';
 import { compressImageFile } from '../utils/imageUtils';
+import {
+  AI_APPS_SCRIPT_TEMPLATE,
+  generateAiDeskReply,
+} from '../utils/aiDeskResponder';
 import {
   GOOGLE_APPS_SCRIPT_TEMPLATE,
   formatOrderTelegramText,
@@ -127,6 +133,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [botTokenInput, setBotTokenInput] = useState(telegramSecrets.botToken);
   const [chatIdInput, setChatIdInput] = useState(telegramSecrets.chatId);
   const [copiedScript, setCopiedScript] = useState(false);
+  const [copiedAiScript, setCopiedAiScript] = useState(false);
+  const [aiTestInput, setAiTestInput] = useState('upi payment kiya usdt kab milega?');
+  const [aiTestReply, setAiTestReply] = useState('');
+  const [aiTesting, setAiTesting] = useState(false);
   const [tgTestStatus, setTgTestStatus] = useState<string>('');
   const [tgTesting, setTgTesting] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
@@ -927,6 +937,106 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <span className="text-[11px] font-semibold text-sky-600 dark:text-sky-300">
                     {tgTestStatus}
                   </span>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-violet-500/30 bg-violet-500/5 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Bot className="h-4 w-4 text-violet-500" />
+                  <span className="text-xs font-bold text-[#04020D] dark:text-white">
+                    Free AI Auto-Responder (Help, Seller &amp; Escrow Desk)
+                  </span>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formSettings.aiAutoReplyEnabled !== false}
+                    onChange={(e) =>
+                      setFormSettings((s) => ({
+                        ...s,
+                        aiAutoReplyEnabled: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 accent-[#5D5FEF] rounded cursor-pointer"
+                  />
+                  Enable AI Auto-Reply
+                </label>
+              </div>
+
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Built-in smart AI handles Hindi, Hinglish &amp; English questions automatically across <strong>Help Desk</strong>, <strong>Seller Desk</strong>, and <strong>Escrow Desk</strong> (0% API cost). Optionally add a free <strong>Google Gemini Apps Script Webhook URL</strong> below for full generative AI replies. Crypto release remains strictly under your manual control.
+              </p>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Optional Free Gemini AI Webhook URL (aistudio.google.com + script.google.com)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(AI_APPS_SCRIPT_TEMPLATE);
+                      setCopiedAiScript(true);
+                      setTimeout(() => setCopiedAiScript(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-violet-500/15 px-2.5 py-1 text-[10px] font-bold text-violet-600 dark:text-violet-300 hover:bg-violet-500/25 cursor-pointer"
+                  >
+                    <Copy className="h-3 w-3" />
+                    {copiedAiScript ? 'Gemini Script Copied!' : 'Copy Free Gemini AI Script'}
+                  </button>
+                </div>
+                <input
+                  type="url"
+                  value={formSettings.aiWebhookUrl ?? ''}
+                  onChange={(e) =>
+                    setFormSettings((s) => ({
+                      ...s,
+                      aiWebhookUrl: e.target.value,
+                    }))
+                  }
+                  placeholder="https://script.google.com/macros/s/.../exec (leave empty to use built-in smart AI)"
+                  className="w-full rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none focus:border-violet-500"
+                />
+              </div>
+
+              <div className="space-y-2 pt-1 border-t border-violet-500/15">
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={aiTestInput}
+                    onChange={(e) => setAiTestInput(e.target.value)}
+                    placeholder="Test a customer question..."
+                    className="flex-1 rounded-xl border border-black/15 dark:border-white/15 bg-white dark:bg-[#131220] px-3 py-2 text-xs text-[#04020D] dark:text-white outline-none focus:border-violet-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={aiTesting || !aiTestInput.trim()}
+                    onClick={async () => {
+                      setAiTesting(true);
+                      setAiTestReply('');
+                      try {
+                        const r = await generateAiDeskReply({
+                          role: 'help',
+                          message: aiTestInput,
+                          settings: formSettings,
+                        });
+                        setAiTestReply(r);
+                      } finally {
+                        setAiTesting(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {aiTesting ? 'Testing AI...' : 'Test AI Reply'}
+                  </button>
+                </div>
+                {aiTestReply && (
+                  <div className="rounded-xl border border-violet-500/25 bg-white dark:bg-[#131220] p-2.5 text-[11px] text-[#04020D] dark:text-slate-100">
+                    <strong>AI Preview:</strong> {aiTestReply}
+                  </div>
                 )}
               </div>
             </div>
