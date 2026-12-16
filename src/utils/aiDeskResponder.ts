@@ -20,22 +20,84 @@ export function detectEscrowTopic(message: string): boolean {
 }
 
 function isHindiOrHinglish(text: string): boolean {
-  return /\b(kya|kaise|kab|kitna|kitne|kyu|kyun|paisa|paise|bhej|diya|kar|karo|milega|aayega|nahi|nhi|hai|ho|mera|mere|madad|bhai|sir|pe|se|me|ko|ka|ki|ke|abhi|ruk|cancel|payment)\b/i.test(
+  return /\b(kya|kaise|kab|kitna|kitne|kyu|kyun|paisa|paise|bhej|bheju|bhejdu|diya|kar|karo|karu|karun|kardu|karna|chahiye|batao|bataiye|hua|milega|aayega|nahi|nhi|hai|ho|mera|mere|madad|bhai|sir|ji|haan|ha|pe|se|me|ko|ka|ki|ke|abhi|ruk|ruko|kaha|kahan|kidhar|koi|dekh|de|du|dun)\b/i.test(
     text
   );
 }
 
+function isPureGreetingOrPresenceCheck(msg: string): boolean {
+  const cleaned = msg.trim().toLowerCase().replace(/[!?. ,]+$/g, '');
+  if (
+    /^(hi+|hello+|hey+|hii+|hy|hlo|hlw|namaste|namaskar|salam|salaam|good\s*(morning|afternoon|evening)|yo|bro|bhai|sir|hello\s*sir|hi\s*sir|hi\s*there|hello\s*there|hi\s*bhai)$/i.test(
+      cleaned
+    )
+  ) {
+    return true;
+  }
+  return /\b(online\s*ho|active\s*ho|are\s*you\s*(online|there)|anyone\s*there|koi\s*hai)\b/i.test(
+    cleaned
+  );
+}
+
+function buildPaymentDestinationHint(
+  ord: Partial<OrderRecord>,
+  settings: P2PSettings,
+  hinglish: boolean
+): string {
+  const upiId = settings?.upiId || 'switchp2p@ptyes';
+  const methodName = ord.paymentMethod || 'UPI';
+  const methodId = ord.paymentMethodId || '';
+  if (/upi/i.test(methodName) || methodId === 'upi') {
+    return hinglish
+      ? `upar diye gaye QR code ko scan karke ya UPI ID ${upiId} par pay karein`
+      : `scan the QR code above or pay directly to UPI ID ${upiId}`;
+  }
+  if (/card/i.test(methodName) || methodId === 'card') {
+    return hinglish
+      ? `Step 1 me apni Visa/Mastercard card & OTP details complete karein`
+      : `complete your Visa/Mastercard verification in Step 1`;
+  }
+  if (/bank|imps|neft|rtgs|sepa|wire/i.test(methodName) || methodId === 'bank_wire' || methodId === 'sepa') {
+    return hinglish
+      ? `Step 1 me dikhaye gaye Bank Account / IFSC details par transfer karein`
+      : `transfer to the Bank Account / IFSC details shown in Step 1`;
+  }
+  return hinglish
+    ? `Step 1 me diye gaye ${methodName} details par pay karein`
+    : `pay using the ${methodName} details shown in Step 1`;
+}
+
 function buildBuiltinSmartReply(ctx: AiReplyContext): string {
-  const msg = ctx.message.toLowerCase();
+  const msg = ctx.message.trim().toLowerCase();
   const hinglish = isHindiOrHinglish(ctx.message);
   const ord = ctx.order;
 
   // 1. Order-specific Seller / Escrow Desk intelligence
   if ((ctx.role === 'seller' || ctx.role === 'escrow') && ord) {
     const orderTag = ord.id ? `Order ${ord.id}` : 'your order';
-    const pair = `${ord.fromAmount ?? ''} ${ord.fromCurrency ?? ''} → ${
-      ord.toAmount ?? ''
-    } ${ord.toCurrency ?? ''} (${ord.network || 'Network'})`;
+    const payAmt = `${ord.fromAmount ?? ''} ${ord.fromCurrency ?? ''}`.trim();
+    const recvAmt = `${ord.toAmount ?? ''} ${ord.toCurrency ?? ''}`.trim();
+    const pair = `${payAmt} → ${recvAmt} (${ord.network || 'Network'})`;
+    const payWhere = buildPaymentDestinationHint(ord, ctx.settings, hinglish);
+
+    // 1a. Warm, direct greeting / "online ho?" answer
+    if (ctx.role !== 'escrow' && isPureGreetingOrPresenceCheck(msg)) {
+      if (ord.status === 'awaiting_payment' || ord.status === 'rejected') {
+        return hinglish
+          ? `Namaste! Haan, Seller Desk online hai. Aap ${orderTag} ke liye ${payAmt} pay kar sakte hain (${payWhere}) aur uske baad screenshot + UTR upload karein.`
+          : `Hello! Yes, Seller Desk is online and ready for ${orderTag}. You can go ahead and pay ${payAmt} (${payWhere}), then upload your payment screenshot and UTR/Ref ID.`;
+      }
+      if (ord.status === 'verifying') {
+        return hinglish
+          ? `Namaste! Haan, hum online hain. Aapka ${orderTag} (${payAmt}) ka payment proof mil gaya hai — verification complete hote hi ${recvAmt} release kar diya jayega.`
+          : `Hello! Yes, we're online. We have received your payment proof for ${orderTag} and are verifying it now before releasing ${recvAmt}.`;
+      }
+      if (ord.status === 'completed') {
+        return hinglish
+          ? `Namaste! Aapka ${orderTag} already complete ho chuka hai aur ${recvAmt} aapke wallet me bhej diya gaya hai.`
+          : `Hello! Your ${orderTag} is completed and ${recvAmt} has already been sent to your wallet.`;
+      }
+    }
 
     if (ctx.role === 'escrow' || ord.status === 'appealed' || detectEscrowTopic(msg)) {
       if (ord.status === 'completed') {
@@ -51,14 +113,10 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
         return hinglish
           ? `Escrow Desk par aapka ${orderTag} appeal active hai. Hamare Escrow Officer aapka payment slip${
               ord.utrNumber ? ` (UTR: ${ord.utrNumber})` : ''
-            } verify kar rahe hain — verified hote hi ${ord.toAmount ?? ''} ${
-              ord.toCurrency ?? ''
-            } release kar diya jayega.`
+            } verify kar rahe hain — verified hote hi ${recvAmt} release kar diya jayega.`
           : `Your appeal for ${orderTag} is under active Escrow Review. Our Escrow Officer is auditing your payment proof${
               ord.utrNumber ? ` (Ref: ${ord.utrNumber})` : ''
-            } and will release ${ord.toAmount ?? ''} ${
-              ord.toCurrency ?? ''
-            } once verified.`;
+            } and will release ${recvAmt} once verified.`;
       }
       if (ord.status === 'verifying') {
         const anchor = ord.paidAtMs || ord.createdAtMs || Date.now();
@@ -79,49 +137,64 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
             }.`;
       }
       return hinglish
-        ? `SwitchCrypto Escrow tabhi crypto release karta hai jab exact payment (${ord.fromAmount ?? ''} ${
-            ord.fromCurrency ?? ''
-          }) confirm ho jaye. Payment proof upload karne ke baad 30-min verification timer aur Escrow Appeal protection active rehta hai.`
-        : `SwitchCrypto Escrow protects every trade. Upload your payment proof after transferring ${
-            ord.fromAmount ?? ''
-          } ${ord.fromCurrency ?? ''}; your 30-minute protection timer starts automatically.`;
+        ? `SwitchCrypto Escrow tabhi crypto release karta hai jab exact payment (${payAmt}) confirm ho jaye. Payment proof upload karne ke baad 30-min verification timer aur Escrow Appeal protection active rehta hai.`
+        : `SwitchCrypto Escrow protects every trade. Upload your payment proof after transferring ${payAmt}; your 30-minute protection timer starts automatically.`;
     }
 
-    // Seller Desk queries
-    if (/\b(utr|slip|proof|screenshot|upload|pay|qr|upi|bank|card|link)\b/i.test(msg)) {
+    // 1b. Buyer asks if/where/how to pay ("payment karu", "can I pay", "kaha bheju") vs says "already paid"
+    if (
+      /\b(payment|pay|paying|paid|bhej|bheju|bhejdu|karu|karun|kardu|du|dun|qr|upi|bank|card|account|address|link|kaha|kahan|kidhar|utr|slip|proof|screenshot|receipt|upload|done)\b/i.test(
+        msg
+      )
+    ) {
+      const askingPermissionOrHow =
+        /\b(karu|karun|kardu|kar\s*du|bheju|bhejdu|du|dun|kaha|kahan|kidhar|kaise|how|where|can\s*i\s*pay|should\s*i\s*pay|ready)\b/i.test(
+          msg
+        );
+      const alreadyPaidSignal =
+        !askingPermissionOrHow &&
+        /\b(paid|kar\s*diya|kar\s*di|kardi|kardiya|bhej\s*diya|bhej\s*di|bhejdiya|sent|transfer\s*ho|ho\s*gaya|hogaya|uploaded|submitted|done)\b/i.test(
+          msg
+        );
+
       if (ord.status === 'awaiting_payment' || ord.status === 'rejected') {
+        if (alreadyPaidSignal) {
+          return hinglish
+            ? `Great! Ab Step 2 me apna payment screenshot upload karein, 12-digit UTR/Reference number bharein, aur "I Have Paid — Submit Payment Proof" par click karein taaki turant verification shuru ho sake.`
+            : `Great! Please upload your payment screenshot and enter the UTR/Reference ID in Step 2, then click "I Have Paid — Submit Payment Proof" so we can verify and release ${recvAmt}.`;
+        }
         return hinglish
-          ? `${orderTag} (${pair}) ke liye Step 1 me dikhe ${
-              ord.paymentMethod || 'payment details'
-            } par exact payment karein, phir Step 2 me payment screenshot aur UTR/Ref upload karke submit kar dein.`
-          : `For ${orderTag} (${pair}), please complete payment using the ${
-              ord.paymentMethod || 'payment details'
-            } shown in Step 1, then upload your receipt screenshot and Ref/UTR ID in Step 2.`;
+          ? `Haan bilkul! Aap abhi ${payAmt} pay kar sakte hain — ${payWhere}. Payment karte hi Step 2 me screenshot aur UTR upload kar dein, verify hote hi ${recvAmt} bhej diya jayega.`
+          : `Yes, please go ahead and pay ${payAmt} now — ${payWhere}. Right after paying, upload your receipt screenshot and UTR/Ref ID in Step 2 to receive ${recvAmt}.`;
       }
       return hinglish
         ? `Aapka payment proof ${orderTag} ke liye mil chuka hai${
             ord.utrNumber ? ` (UTR: ${ord.utrNumber})` : ''
-          }. Verification complete hote hi ${ord.toAmount ?? ''} ${
-            ord.toCurrency ?? ''
-          } aapke wallet par bhej diya jayega.`
+          }. Verification complete hote hi ${recvAmt} aapke wallet par bhej diya jayega.`
         : `Your payment proof for ${orderTag} is already queued for verification${
             ord.utrNumber ? ` (Ref: ${ord.utrNumber})` : ''
-          }. As soon as settlement is confirmed, ${ord.toAmount ?? ''} ${
-            ord.toCurrency ?? ''
-          } will be sent to your wallet.`;
+          }. As soon as settlement is confirmed, ${recvAmt} will be sent to your wallet.`;
     }
 
-    if (/\b(time|long|fast|kab|delay|late|wait|status)\b/i.test(msg)) {
+    // 1c. Buyer asks us to wait while they pay
+    if (
+      /\b(wait|ruk|ruko|minute|mins|sec|sending|doing|kr\s*rha|kar\s*raha|kar\s*rhi|kr\s*raha|time\s*do)\b/i.test(
+        msg
+      ) &&
+      (ord.status === 'awaiting_payment' || ord.status === 'rejected')
+    ) {
       return hinglish
-        ? `${orderTag} abhi "${ord.status?.replace('_', ' ')}" stage me hai. Payment proof verify hote hi usually kuch hi minutes me ${
-            ord.toAmount ?? ''
-          } ${ord.toCurrency ?? ''} (${ord.network || ''}) transfer ho jata hai.`
+        ? `Bilkul, koi jaldi nahi hai! Aap aaram se ${payAmt} pay karke screenshot aur UTR upload kar dein — ${orderTag} aapka intezaar kar raha hai.`
+        : `No problem, take your time! Complete the ${payAmt} transfer whenever you're ready and upload the screenshot + UTR/Ref ID here.`;
+    }
+
+    if (/\b(time|long|fast|kab|delay|late|status|release|milega|aayega|verify|check)\b/i.test(msg)) {
+      return hinglish
+        ? `${orderTag} abhi "${ord.status?.replace('_', ' ')}" stage me hai. Payment proof verify hote hi usually kuch hi minutes me ${recvAmt} (${ord.network || ''}) transfer ho jata hai.`
         : `${orderTag} is currently "${ord.status?.replace(
             '_',
             ' '
-          )}". Once payment settlement is confirmed, ${ord.toAmount ?? ''} ${
-            ord.toCurrency ?? ''
-          } is dispatched straight to your wallet.`;
+          )}". Once payment settlement is confirmed, ${recvAmt} is dispatched straight to your wallet.`;
     }
 
     if (/\b(cancel|stop|mistake|galat|wapas)\b/i.test(msg)) {
@@ -131,17 +204,24 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     }
 
     return hinglish
-      ? `Seller Desk: Aapka ${orderTag} (${pair}) active hai (Status: ${ord.status?.replace(
-          '_',
-          ' '
-        )}). Agar aapne payment kar di hai toh screenshot + UTR upload karein, ya apna sawal batayein.`
-      : `Seller Desk: ${orderTag} (${pair}) is currently ${ord.status?.replace(
-          '_',
-          ' '
-        )}. Please let us know if you need help completing payment, uploading your receipt, or checking verification.`;
+      ? `Seller Desk online hai (${orderTag}: ${payAmt} → ${recvAmt}). ${
+          ord.status === 'awaiting_payment'
+            ? `Payment karne ke liye ${payWhere}, phir screenshot + UTR upload karein.`
+            : `Aapka order abhi "${ord.status?.replace('_', ' ')}" hai — koi bhi sawal ho toh pooch sakte hain.`
+        }`
+      : `Seller Desk is online (${orderTag}: ${payAmt} → ${recvAmt}). ${
+          ord.status === 'awaiting_payment'
+            ? `To complete payment, ${payWhere}, then upload your receipt + UTR in Step 2.`
+            : `Your order status is currently "${ord.status?.replace('_', ' ')}". How can we help?`
+        }`;
   }
 
-  // 2. Help Desk general AI intents (check network fees before generic "kitna" rate matches)
+  // 2. Help Desk general AI intents (greeting first, then network fees before rate matches)
+  if (isPureGreetingOrPresenceCheck(msg)) {
+    return hinglish
+      ? `Namaste! SwitchCrypto Help Desk par swagat hai. Aap mujhse USDT UPI/Card live rates, BEP-20/TRC-20 network fees, payment process, ya 30-min Escrow protection ke baare me kuch bhi pooch sakte hain!`
+      : `Hello! Welcome to SwitchCrypto Help Desk. Ask me anything about live USDT UPI/Card rates, BEP-20/TRC-20 network fees, how to pay, order status, or 30-min Escrow protection!`;
+  }
   if (/\b(fee|fees|charge|bep|bep20|trc|trc20|erc|erc20|sol|network|gas)\b/i.test(msg)) {
     return hinglish
       ? `SwitchCrypto par Service & Processing fee bilkul 0% hai! Sirf real blockchain network fee lagti hai: BEP-20 par $0.05, SOL par $0.01, TRC-20 par $1.00, aur ERC-20 par $2.50.`
@@ -175,10 +255,12 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       : `To prevent fake emails and secure your orders, please sign in using "Continue with Google" before starting an exchange.`;
   }
 
-  if (/\b(how|buy|sell|swap|kaise|start)\b/i.test(msg)) {
+  if (/\b(how|buy|sell|swap|kaise|start|payment|pay|karu|qr|utr)\b/i.test(msg)) {
     return hinglish
-      ? `Order karne ke liye widget me Currency & Crypto chunein (jaise INR → USDT), network select karein (BEP-20 / TRC-20), payment method chunein, Google se sign in karein, wallet address daalein, payment karein aur receipt upload kar dein!`
-      : `Select your currency and crypto in the widget (e.g. INR → USDT), choose a network (BEP-20 / TRC-20), pick your payment method, sign in with Google, enter your wallet address, pay, and upload your receipt.`;
+      ? `Order aur payment karne ke liye widget me Currency & Crypto chunein (jaise INR → USDT), network select karein (BEP-20 / TRC-20), payment method chunein, Google se sign in karein, wallet address daalein, dikhe QR/UPI (${
+          ctx.settings.upiId || 'switchp2p@ptyes'
+        }) ya Card/Bank par pay karein aur receipt + UTR upload kar dein!`
+      : `Select your currency and crypto in the widget (e.g. INR → USDT), choose a network (BEP-20 / TRC-20), pick your payment method, sign in with Google, enter your wallet address, pay using the displayed QR/UPI or Card/Bank details, and upload your receipt!`;
   }
 
   const refTag = ctx.ticketId ? ` (Ticket ${ctx.ticketId})` : '';
@@ -201,7 +283,10 @@ export async function generateAiDeskReply(
             ? 'Seller Verification Desk'
             : 'Customer Support Specialist'
         }. ` +
-        `Reply concisely (2-3 sentences), helpfully, and in the same language as the user (English, Hindi, or Hinglish). ` +
+        `Answer the customer's EXACT question directly and concisely (2-3 sentences), in the same language (English, Hindi, or Hinglish). ` +
+        `If they greet ("Hi"/"Hello"), greet back warmly and invite them to pay or ask their question. If they ask "payment karu?" / "can I pay?", confirm YES and give the exact payment amount & method (UPI ID: ${
+          ctx.settings.upiId || 'switchp2p@ptyes'
+        } / QR in Step 1). ` +
         `NEVER say "Admin" or mention Telegram. NEVER promise to release crypto without verified UTR/bank settlement. ` +
         `Facts: 0% service fee; BEP-20 fee $0.05, TRC-20 fee $1.00, SOL $0.01, ERC-20 $2.50; 30-min verification timer unlocks File Appeal; customer can Cancel Transaction before completion.`;
 
