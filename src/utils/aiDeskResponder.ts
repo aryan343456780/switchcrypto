@@ -121,27 +121,25 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     const payWhere = buildPaymentDestinationHint(ord, ctx.settings, hinglish);
     const introPrefix = isFirstReply ? `${orderTag} (${pair}): ` : '';
 
-    // 1a. Warm greeting / "online ho?" (first turn shares brief order info; later turns talk like a human)
+    // 1a. Warm greeting / "online ho?" (human short greeting — only answers the greeting, no promo)
     if (ctx.role !== 'escrow' && isPureGreetingOrPresenceCheck(msg)) {
       if (ord.status === 'awaiting_payment' || ord.status === 'rejected') {
         return pickUniqueReply(
           hinglish
             ? [
                 isFirstReply
-                  ? `Namaste! Haan, Seller Desk online hai. Aapke ${orderTag} (${payAmt} → ${recvAmt}) ke liye aap ${payWhere}, aur payment hote hi screenshot + UTR upload kar dein.`
-                  : `Haan ji, main yahin online hoon! Boliye kya help karun?`,
-                `Bilkul online hoon bhai, bataiye kya sawal hai aapka?`,
+                  ? `Haan ji, online hoon (${orderTag}: ${payAmt} → ${recvAmt}). Boliye kya help chahiye?`
+                  : `Haan ji, boliye?`,
+                `Ji online hoon, bataiye?`,
               ]
             : [
                 isFirstReply
-                  ? `Hello! Yes, Seller Desk is online for ${orderTag} (${payAmt} → ${recvAmt}). Whenever you're ready, ${payWhere} and upload your receipt + UTR.`
-                  : `Yes, I'm right here! How can I help you with your transfer?`,
-                `I'm online — feel free to ask anything you need!`,
+                  ? `Hi! I'm online (${orderTag}: ${payAmt} → ${recvAmt}). How can I help?`
+                  : `Yes, I'm here. Go ahead!`,
+                `Online now — what can I help with?`,
               ],
           priorReplies,
-          hinglish
-            ? `Haan ji, online hoon — bataiye kya puchna hai?`
-            : `Yes, I'm right here — what would you like to check?`
+          hinglish ? `Haan ji, boliye?` : `Yes, how can I help?`
         );
       }
       if (ord.status === 'verifying') {
@@ -149,24 +147,22 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
           hinglish
             ? [
                 isFirstReply
-                  ? `Namaste! ${orderTag} (${payAmt}) ka payment proof mil chuka hai — abhi verification chal rahi hai, confirm hote hi ${recvAmt} release kar diya jayega.`
-                  : `Haan ji online hoon, aapka payment proof abhi verification queue me check ho raha hai. Thoda wait karein, jaldi update milega.`,
+                  ? `Haan ji, ${orderTag} ka payment proof check ho raha hai.`
+                  : `Haan ji, boliye?`,
               ]
             : [
                 isFirstReply
-                  ? `Hello! We have your payment proof for ${orderTag} (${payAmt}) and are verifying it now before sending ${recvAmt}.`
-                  : `Hi! I'm here — your receipt is currently in verification and we'll release ${recvAmt} shortly.`,
+                  ? `Hi! Checking your payment proof for ${orderTag} now.`
+                  : `Yes, I'm here. Go ahead!`,
               ],
           priorReplies,
-          hinglish
-            ? `Ji online hoon — verification process chal rahi hai.`
-            : `I'm here — your verification is actively being processed.`
+          hinglish ? `Haan ji, boliye?` : `Yes, I'm here.`
         );
       }
       if (ord.status === 'completed') {
         return hinglish
-          ? `${isFirstReply ? `${orderTag} ` : ''}Haan ji! Aapka order complete ho chuka hai aur ${recvAmt} aapke wallet me bhej diya gaya hai.`
-          : `Hello! Your order is completed and ${recvAmt} has already been sent to your wallet.`;
+          ? `${isFirstReply ? `${orderTag}: ` : ''}Haan ji, aapka ${recvAmt} already bhej diya gaya hai.`
+          : `Hi! Your ${recvAmt} has already been dispatched.`;
       }
     }
 
@@ -234,17 +230,17 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       return pickUniqueReply(
         hinglish
           ? [
-              `${introPrefix}Haan bilkul, agar aapke ek UPI app me limit aa rahi ho toh aap apne hi dusre bank/UPI account se ya 2 parts me split karke total exact ${payAmt} bhej sakte hain. Bas dhyan rakhein ki account aapka apna ho (unknown 3rd-party nahi), aur dono payment screenshots/UTRs Step 2 ya yahi chat me share kar dein.`,
-              `Ji haan, apne hi kisi dusre account se ya alag-alag 2 transfers me total ${payAmt} complete kar sakte hain — bas dono receipts chat me upload kar dijiyega taaki verify karna easy rahe.`,
+              `${introPrefix}Haan, aap apne dusre account se ya 2 parts me split karke pay kar sakte hain — bas total exact ${payAmt} bhej kar dono screenshots + UTR upload kar dein.`,
+              `Ji haan, apne hi dusre account se pay kar sakte hain, bas dono receipts upload kar dijiyega.`,
             ]
           : [
-              `${introPrefix}Yes, that's fine! If a single app hits a transaction limit, you can pay from another bank/UPI account of your own or split into two transfers totaling exact ${payAmt}. Just make sure it's from your own account (not an unrelated third party) and upload both receipts/UTRs.`,
-              `Sure, splitting across two of your own accounts is completely okay as long as the combined amount is ${payAmt} and you share both payment screenshots & UTR IDs here.`,
+              `${introPrefix}Yes, you can pay from another personal account or split into two transfers totaling exact ${payAmt} — just upload both screenshots & UTR IDs.`,
+              `Yes, splitting across your own accounts is fine as long as the total matches ${payAmt} and you attach all receipts.`,
             ],
         priorReplies,
         hinglish
-          ? `Haan, apne hi dusre account se split karke pay kar sakte hain — bas total exact ${payAmt} hona chahiye aur dono screenshots send karein.`
-          : `Yes, you can pay from another personal account or split it, just ensure the total equals ${payAmt} and attach all receipts.`
+          ? `Haan, apne dusre account se pay kar sakte hain — total ${payAmt} bhej kar screenshot upload kar dein.`
+          : `Yes, another personal account is fine — send ${payAmt} total and upload the receipts.`
       );
     }
 
@@ -255,41 +251,34 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       )
     ) {
       if (ord.status === 'verifying') {
-        const anchor = ord.paidAtMs || ord.createdAtMs || Date.now();
-        const remMins = Math.max(
-          0,
-          Math.ceil((anchor + VERIFY_WINDOW_MS - Date.now()) / 60000)
-        );
         return pickUniqueReply(
           hinglish
             ? [
-                `${introPrefix}Usually payment proof dene ke 5 se 10 minute ke andar bank verification poori hokar ${recvAmt} aapke wallet me aa jata hai. Safe side par max 30 min ka timer hota hai (${remMins} min baaki hain).`,
-                `Abhi check chal raha hai — UTR match hote hi kuch hi minutes me aapke ${ord.network || ''} wallet par ${recvAmt} release kar diya jayega.`,
+                `${introPrefix}Proof upload hone ke baad verify hone me 5 se 10 minute lagte hain.`,
+                `Abhi check chal raha hai — 5–10 min me ${recvAmt} release ho jayega.`,
               ]
             : [
-                `${introPrefix}Verification typically finishes within 5–10 minutes after proof upload, and ${recvAmt} is sent right away (${remMins}m left on the 30-min protection window).`,
-                `We're checking your proof right now — as soon as bank settlement is matched, ${recvAmt} will be dispatched in minutes.`,
+                `${introPrefix}Verification takes about 5–10 minutes after proof upload.`,
+                `Checking your proof now — usually releases within 5–10 minutes.`,
               ],
           priorReplies,
           hinglish
-            ? `Verification complete hone me usually 5–10 min lagte hain — thoda wait karein, jaldi release hoga.`
-            : `It usually clears within 5–10 minutes — thank you for your patience.`
+            ? `Usually 5–10 minute lagte hain verify hone me.`
+            : `Normally 5–10 minutes to verify.`
         );
       }
       return pickUniqueReply(
         hinglish
           ? [
-              `${introPrefix}Payment karke screenshot aur UTR upload karne ke baad usually 5 se 10 minute ke andar verify hokar ${recvAmt} (${ord.network || 'wallet'}) me aa jata hai! Safe side ke liye 30-min protection timer bhi milta hai.`,
-              `Normal cases me receipt + UTR upload hone ke 5–10 min baad hi crypto wallet me transfer ho jata hai.`,
+              `${introPrefix}Payment aur UTR upload karne ke 5 se 10 minute me USDT aa jayega.`,
+              `Usually 5–10 minute lagte hain verification me.`,
             ]
           : [
-              `${introPrefix}Right after you pay and upload your screenshot + UTR, verification normally takes 5–10 minutes and ${recvAmt} lands straight in your ${ord.network || ''} wallet (backed by a 30-minute escrow window).`,
-              `Usually it takes just 5–10 minutes once the payment screenshot and UTR are submitted.`,
+              `${introPrefix}Usually 5–10 minutes after you upload the payment screenshot and UTR.`,
+              `About 5–10 minutes once the receipt is submitted.`,
             ],
         priorReplies,
-        hinglish
-          ? `Payment + UTR upload karne ke baad 5–10 minute me verify hokar USDT aa jata hai.`
-          : `Normally 5–10 minutes after submitting the payment proof and UTR.`
+        hinglish ? `5–10 minute lagte hain bhai.` : `Usually 5–10 minutes.`
       );
     }
 
@@ -298,29 +287,27 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       return pickUniqueReply(
         hinglish
           ? [
-              `${introPrefix}SwitchCrypto par 0% service charge hai — aapko ${payAmt} ke badle poora exact ${recvAmt} (${ord.network || ''}) milega, koi hidden cut nahi hoga.`,
-              `Koi extra charge nahi lagega bhai, network fee already calculation me adjusted hai aur exact ${recvAmt} aapke wallet me aayega.`,
+              `${introPrefix}Service charge 0% hai — ${payAmt} par aapko exact ${recvAmt} milega.`,
+              `Koi extra cut nahi hai, poora ${recvAmt} aayega.`,
             ]
           : [
-              `${introPrefix}There is 0% platform service fee! You will receive the exact ${recvAmt} (${ord.network || ''}) quoted with no extra deductions.`,
-              `No hidden charges — everything is already factored in, so you get the full ${recvAmt}.`,
+              `${introPrefix}Service fee is 0% — you will get exact ${recvAmt}.`,
+              `No extra charges, you receive the full ${recvAmt}.`,
             ],
         priorReplies,
-        hinglish
-          ? `0% service fee hai, aapko poora ${recvAmt} milega.`
-          : `Zero service fee — you receive the exact ${recvAmt} quoted.`
+        hinglish ? `0% service fee hai, poora ${recvAmt} milega.` : `0% service fee — full ${recvAmt}.`
       );
     }
 
     // 1f. Wallet / Address / Network check
     if (/\b(wallet|address|bep20|trc20|erc20|sol|network|galat\s*address|change\s*address)\b/i.test(msg)) {
       return hinglish
-        ? `${introPrefix}Aapka ${ord.network || ''} receiving wallet ${
-            ord.walletAddress ? `(${ord.walletAddress.slice(0, 8)}...${ord.walletAddress.slice(-6)})` : ''
-          } order me save hai. Verification ke baad ${recvAmt} isi address par bheja jayega. Agar address galat daal diya hai toh neeche "Cancel Transaction" karke naya order bana lein.`
-        : `${introPrefix}Your ${ord.network || ''} receiving wallet${
-            ord.walletAddress ? ` (${ord.walletAddress.slice(0, 8)}...${ord.walletAddress.slice(-6)})` : ''
-          } is locked to this order. If you entered the wrong address, please click "Cancel Transaction" and create a fresh order.`;
+        ? `${introPrefix}Aapka ${ord.network || ''} wallet (${
+            ord.walletAddress ? `${ord.walletAddress.slice(0, 8)}...${ord.walletAddress.slice(-6)}` : ''
+          }) saved hai. Galat ho toh order cancel karke naya bana lein.`
+        : `${introPrefix}Your ${ord.network || ''} wallet (${
+            ord.walletAddress ? `${ord.walletAddress.slice(0, 8)}...${ord.walletAddress.slice(-6)}` : ''
+          }) is saved. Cancel and re-order if you need to change it.`;
     }
 
     // 1g. UTR / Screenshot / Upload / Payment failed issue
@@ -333,37 +320,33 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
         return pickUniqueReply(
           hinglish
             ? [
-                `${introPrefix}Agar UPI app se payment fail ho raha hai (ya bank limit aa rahi hai), toh aap UPI ID ${
+                `${introPrefix}UPI ID ${
                   ctx.settings?.upiId || 'switchp2p@ptyes'
-                } copy karke kisi dusre UPI app (GPay / PhonePe / Paytm / BHIM) se try karein, ya 2 parts me split karke bhej sakte hain.`,
-                `Kabhi-kabhi QR scan par high amount block hota hai — UPI ID direct type karke pay karein ya 2 chhote transfers me try karein.`,
+                } copy karke kisi dusre UPI app se try karein, ya 2 parts me bhej dein.`,
+                `Dusre UPI app se try karein ya 2 chhote transfers me pay kar dein.`,
               ]
             : [
-                `${introPrefix}If your UPI app declines the transfer or hits a limit, try copying UPI ID ${
+                `${introPrefix}Try copying UPI ID ${
                   ctx.settings?.upiId || 'switchp2p@ptyes'
-                } directly into another UPI app, or split into two smaller transfers.`,
-                `High-amount QR scans occasionally get flagged by banks — sending via UPI ID manually or in two parts usually goes right through.`,
+                } into another UPI app, or split into two smaller transfers.`,
+                `Another UPI app or splitting into two smaller amounts usually works.`,
               ],
           priorReplies,
-          hinglish
-            ? `Aap UPI ID manually copy karke pay try karein ya dusre UPI app se split transfer kar sakte hain.`
-            : `Try sending manually to the UPI ID or splitting across two transfers.`
+          hinglish ? `Dusre UPI app ya split transfer try karein.` : `Try another UPI app or two smaller transfers.`
         );
       }
       if (ord.status === 'awaiting_payment' || ord.status === 'rejected') {
         return pickUniqueReply(
           hinglish
             ? [
-                `${introPrefix}Payment app ke transaction history me 12-digit UTR / UPI Ref No mil jayega. Screenshot select karke Step 2 me UTR daalein aur "Submit Payment Proof" daba dein (ya aap chat me image icon se bhi slip bhej sakte hain).`,
-                `Bas Step 2 box me screenshot attach karke UTR number likh dein aur submit par click karein — agar UTR na dikhe toh chat ke image button se screenshot bhej dein.`,
+                `${introPrefix}Step 2 me screenshot select karein, 12-digit UTR daalein aur submit button dabayein.`,
+                `Yahi chat ke image icon se bhi screenshot bhej sakte hain.`,
               ]
             : [
-                `${introPrefix}You'll find the 12-digit UTR / Ref ID in your payment app's transaction receipt. Attach the screenshot & UTR in Step 2 (or upload it directly via the image icon in this chat).`,
+                `${introPrefix}Attach your screenshot & 12-digit UTR in Step 2 and click Submit.`,
               ],
           priorReplies,
-          hinglish
-            ? `Step 2 me screenshot + UTR attach karke submit button dabayein.`
-            : `Attach the screenshot & UTR in Step 2 and click Submit.`
+          hinglish ? `Step 2 me screenshot aur UTR submit kar dein.` : `Submit screenshot & UTR in Step 2.`
         );
       }
     }
@@ -371,8 +354,8 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     // 1h. Trust / Safety concern
     if (/\b(trust|real|fake|safe|guarantee|bharosa|pakka|sure|confirm)\b/i.test(msg)) {
       return hinglish
-        ? `${introPrefix}Bilkul nishchint rahiye — SwitchCrypto par har trade 30-min Escrow protection ke sath chalta hai aur jab tak verify na ho crypto lock rehta hai. Proof upload karne ke turant baad verification shuru ho jati hai.`
-        : `${introPrefix}Rest assured — every SwitchCrypto order is backed by 30-minute Escrow protection and verified against your UTR proof before dispatch.`;
+        ? `${introPrefix}Order Escrow me safe hai — UTR verify hote hi crypto release ho jata hai.`
+        : `${introPrefix}Your order is Escrow-protected and dispatches right after UTR verification.`;
     }
 
     // 1i. Buyer asks us to wait while they pay
@@ -384,40 +367,28 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     ) {
       return pickUniqueReply(
         hinglish
-          ? [
-              `Bilkul, koi jaldi nahi hai! Aap aaram se pay karke screenshot aur UTR upload kar dein — main yahin online hoon.`,
-              `Ji theek hai, aaram se kar lijiye.`,
-            ]
-          : [
-              `No rush at all! Take your time and upload your receipt whenever you're done — I'm right here.`,
-              `Sounds good, take your time!`,
-            ],
+          ? [`Theek hai, aaram se kar lo.`, `Ji, koi jaldi nahi hai.`]
+          : [`Sure, take your time.`, `No problem, go ahead.`],
         priorReplies,
-        hinglish ? `Ji, aaram se payment complete kar lijiye.` : `Sure thing, take your time.`
+        hinglish ? `Ji, kar lijiye.` : `Take your time.`
       );
     }
 
     // 1j. Cancel
     if (/\b(cancel|stop|mistake|galat|wapas)\b/i.test(msg)) {
       return hinglish
-        ? `Agar aap order rokna chahte hain toh left side me neeche "Cancel Transaction" button par click karke reason ke saath cancel kar sakte hain.`
-        : `You can cancel this order anytime before completion using the "Cancel Transaction" button on the left panel.`;
+        ? `Left side neeche "Cancel Transaction" button se cancel kar sakte hain.`
+        : `You can use the "Cancel Transaction" button on the left panel.`;
     }
 
     // 1k. Short acknowledgements / thanks / ok ("ok", "ok thanks", "theek hai")
     if (isAcknowledgement(msg)) {
       return pickUniqueReply(
         hinglish
-          ? [
-              `Ji bilkul! Kuch aur puchna ho toh bataiye, warna process complete hone par mujhe yahin update kar dijiyega.`,
-              `Welcome bhai! Main yahin online hoon agar kuch aur help chahiye.`,
-            ]
-          : [
-              `You're welcome! Let me know right here if you need anything else.`,
-              `Sounds good — I'm right here whenever you're ready!`,
-            ],
+          ? [`Ji theek hai.`, `Welcome!`]
+          : [`You're welcome!`, `Got it!`],
         priorReplies,
-        hinglish ? `Ji bilkul, main yahin hoon.` : `Happy to help!`
+        hinglish ? `Ji.` : `Welcome!`
       );
     }
 
@@ -442,56 +413,42 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
           return pickUniqueReply(
             hinglish
               ? [
-                  `Badhiya! Ab bas Step 2 me apna payment screenshot upload karke 12-digit UTR number daal dein aur "I Have Paid — Submit Payment Proof" par click karein — turant verification shuru ho jayegi.`,
-                  `Screenshot aur UTR submit hote hi main check karke ${recvAmt} release process karwa dunga.`,
+                  `Theek hai, ab Step 2 me screenshot aur UTR submit kar dein.`,
+                  `Screenshot aur UTR upload karke submit dabayein taaki check kar sakun.`,
                 ]
               : [
-                  `Awesome! Please upload your payment screenshot and UTR/Ref ID in Step 2 and click "I Have Paid — Submit Payment Proof" so verification starts immediately.`,
-                  `Once the screenshot and UTR are submitted, we'll verify and dispatch ${recvAmt} right away.`,
+                  `Great, please upload your screenshot & UTR in Step 2 now.`,
+                  `Submit the screenshot and UTR in Step 2 so I can verify it.`,
                 ],
             priorReplies,
-            hinglish
-              ? `Step 2 me screenshot + UTR submit kar dein taaki verification shuru ho.`
-              : `Please submit your screenshot & UTR in Step 2 to begin verification.`
+            hinglish ? `Screenshot + UTR submit kar dein Step 2 me.` : `Please submit your screenshot & UTR in Step 2.`
           );
         }
         return pickUniqueReply(
           hinglish
             ? [
                 isFirstReply
-                  ? `Haan bilkul! Aapke ${orderTag} ke liye aap abhi ${payAmt} pay kar sakte hain — ${payWhere}. Payment karte hi Step 2 me screenshot aur UTR upload kar dein, verify hote hi ${recvAmt} bhej diya jayega.`
-                  : `Ji bilkul, aap ${payWhere}, aur payment ke baad receipt + UTR Step 2 me daal dijiyega.`,
-                `Haan bhai, details upar Step 1 me active hain — transfer karke screenshot upload kar dein.`,
+                  ? `${introPrefix}Haan, ${payAmt} ke liye ${payWhere}, aur screenshot + UTR upload kar dein.`
+                  : `Haan kar dijiye — ${payWhere}, phir screenshot upload kar dein.`,
+                `Ji, Step 1 details par pay karke screenshot daal dein.`,
               ]
             : [
                 isFirstReply
-                  ? `Yes, please go ahead and pay ${payAmt} for ${orderTag} — ${payWhere}. Right after paying, upload your receipt screenshot and UTR/Ref ID in Step 2 to receive ${recvAmt}.`
-                  : `Yes, go right ahead and ${payWhere}, then upload your receipt + UTR in Step 2.`,
-                `The payment details in Step 1 are active — complete the transfer and submit your screenshot when ready.`,
+                  ? `${introPrefix}Yes, pay ${payAmt} — ${payWhere}, then upload your screenshot & UTR.`
+                  : `Yes, go ahead and ${payWhere}, then upload your receipt.`,
+                `Details are in Step 1 — upload your screenshot once paid.`,
               ],
           priorReplies,
-          hinglish
-            ? `Haan ji, Step 1 details par pay karke screenshot + UTR submit kar dein.`
-            : `Yes, go ahead with the Step 1 payment details and upload your receipt.`
+          hinglish ? `Haan, pay karke screenshot upload kar dein.` : `Yes, go ahead and upload the receipt after paying.`
         );
       }
 
       return pickUniqueReply(
         hinglish
-          ? [
-              `Aapka payment proof pehle hi mil chuka hai${
-                ord.utrNumber ? ` (UTR: ${ord.utrNumber})` : ''
-              }. Verify hote hi ${recvAmt} aapke wallet me bhej diya jayega.`,
-              `Receipt queue me hai — settle hote hi turant release hoga.`,
-            ]
-          : [
-              `We already have your payment proof${
-                ord.utrNumber ? ` (Ref: ${ord.utrNumber})` : ''
-              }. As soon as settlement confirms, ${recvAmt} goes to your wallet.`,
-              `Your receipt is in verification — dispatch will follow shortly.`,
-            ],
+          ? [`Proof mil gaya hai, check kar rahe hain.`, `Verification chal rahi hai, thoda wait karein.`]
+          : [`Proof received, verifying now.`, `Verification is in progress.`],
         priorReplies,
-        hinglish ? `Verification chal rahi hai, thoda wait karein.` : `Verification is underway.`
+        hinglish ? `Check kar rahe hain.` : `Checking now.`
       );
     }
 
@@ -500,55 +457,43 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
       hinglish
         ? [
             isFirstReply
-              ? `Namaste! ${orderTag} (${pair}) active hai. Aap payment ke liye ${payWhere} ya apna sawal clear batayein — main turant help karta hoon.`
-              : `Ji samajh gaya — thoda clear batayein aapka exact sawal kya hai (jaise dusre account se pay, UPI limit, timing, ya receipt upload)? Main turant confirm kar deta hoon.`,
-            `Aap apna sawal thoda detail me likhein, main yahin live check karke answer deta hoon.`,
+              ? `${orderTag} (${pair}) active hai — bataiye kya puchna hai?`
+              : `Thoda clear likhein kya puchna chahte hain?`,
+            `Samjha nahi bhai, exact kya puchna hai?`,
           ]
         : [
             isFirstReply
-              ? `Hello! ${orderTag} (${pair}) is active. To complete payment, ${payWhere}, or let me know your exact question!`
-              : `Got it — could you clarify what you'd like to check (e.g. another account/limit, timing after payment, or receipt upload) so I can give you an exact answer?`,
-            `Let me know a bit more detail and I'll confirm right away.`,
+              ? `${orderTag} (${pair}) is open — what would you like to know?`
+              : `Could you clarify what you'd like to check?`,
+            `Not sure I caught that — what specific detail do you need?`,
           ],
       priorReplies,
-      hinglish
-        ? `Main online hoon — bataiye kis cheez me help karun?`
-        : `I'm here — how can I assist with your order?`
+      hinglish ? `Boliye kya help chahiye?` : `How can I help?`
     );
   }
 
-  // 2. Help Desk general AI intents (greeting first, then specific topics + anti-repeat)
+  // 2. Help Desk general AI intents (greeting first, then specific topics + only answer what's asked)
   if (isPureGreetingOrPresenceCheck(msg)) {
     return pickUniqueReply(
       hinglish
         ? [
-            isFirstReply
-              ? `Namaste! SwitchCrypto Help Desk par swagat hai. Aap USDT UPI/Card rates, BEP-20/TRC-20 network fees, split/other account payment, ya 30-min Escrow protection ke baare me kuch bhi pooch sakte hain!`
-              : `Haan ji, main yahin hoon! Boliye kaise madad karun?`,
+            `Namaste! Boliye kya madad karun?`,
+            `Haan ji, boliye?`,
           ]
         : [
-            isFirstReply
-              ? `Hello! Welcome to SwitchCrypto Help Desk. Ask me anything about live USDT UPI/Card rates, BEP-20/TRC-20 fees, payment options, or 30-min Escrow protection!`
-              : `Yes, I'm right here! What would you like to check?`,
+            `Hi! How can I help you?`,
+            `Hello! What can I help with?`,
           ],
       priorReplies,
-      hinglish ? `Ji online hoon, bataiye kya puchna hai?` : `I'm here — how can I help?`
+      hinglish ? `Haan ji, boliye?` : `Hi! How can I help?`
     );
   }
 
   if (isAcknowledgement(msg)) {
     return pickUniqueReply(
-      hinglish
-        ? [
-            `Ji bilkul! Kuch aur puchna ho toh yahin pooch lijiye.`,
-            `Welcome! Main yahin online hoon agar kuch aur help chahiye.`,
-          ]
-        : [
-            `You're welcome! Let me know anytime if you need anything else.`,
-            `Glad to help — I'm right here if more questions come up.`,
-          ],
+      hinglish ? [`Ji theek hai.`, `Welcome!`] : [`You're welcome!`, `Got it!`],
       priorReplies,
-      hinglish ? `Ji bilkul!` : `Happy to help!`
+      hinglish ? `Ji!` : `Welcome!`
     );
   }
 
@@ -558,8 +503,8 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     )
   ) {
     return hinglish
-      ? `Haan, aap apne hi kisi dusre UPI/bank account se ya 2 parts me split karke exact order amount transfer kar sakte hain (third-party account avoid karein) aur sabhi screenshots + UTRs upload kar dein.`
-      : `Yes, you can pay from another personal bank/UPI account or split into two transfers matching the exact order total — just upload all payment screenshots & UTR IDs.`;
+      ? `Haan, aap apne dusre account se ya split karke exact amount pay kar sakte hain — bas sabhi screenshots aur UTR upload kar dein.`
+      : `Yes, you can pay from another personal account or split across transfers — just upload all screenshots and UTRs.`;
   }
 
   if (
@@ -568,14 +513,14 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     )
   ) {
     return hinglish
-      ? `Payment slip aur UTR upload hone ke baad verification usually 5–10 minutes me poori ho jati hai aur crypto wallet me bhej diya jata hai.`
-      : `Verification usually takes 5–10 minutes after submitting your payment proof and UTR, followed by instant dispatch.`;
+      ? `Payment slip aur UTR upload karne ke 5 se 10 minute me verify hokar crypto aa jata hai.`
+      : `Usually 5–10 minutes after submitting your payment proof and UTR.`;
   }
 
   if (/\b(fee|fees|charge|bep|bep20|trc|trc20|erc|erc20|sol|network|gas)\b/i.test(msg)) {
     return hinglish
-      ? `SwitchCrypto par Service & Processing fee bilkul 0% hai! Sirf real blockchain network fee lagti hai: BEP-20 par $0.05, SOL par $0.01, TRC-20 par $1.00, aur ERC-20 par $2.50.`
-      : `Service & processing fees are 0%. Only the live blockchain network fee applies: BEP-20 ($0.05), SOL ($0.01), TRC-20 ($1.00), and ERC-20 ($2.50).`;
+      ? `Service fee 0% hai. Sirf network fee lagti hai: BEP-20 $0.05, SOL $0.01, TRC-20 $1.00, ERC-20 $2.50.`
+      : `Service fee is 0%. Network fees: BEP-20 $0.05, SOL $0.01, TRC-20 $1.00, ERC-20 $2.50.`;
   }
 
   if (/\b(rate|price|kitna|kitne|cost|usdt|inr|card|upi)\b/i.test(msg)) {
@@ -583,53 +528,50 @@ function buildBuiltinSmartReply(ctx: AiReplyContext): string {
     const lowRate = tiers?.tier1kTo10k ?? 105.65;
     const highRate = tiers?.tierAbove200k ?? 95.05;
     return hinglish
-      ? `USDT UPI rates amount ke hisab se auto-adjust hote hain: ₹1,000–₹9,999 par ₹${lowRate}/USDT se lekar ₹2,00,000+ par ₹${highRate}/USDT tak — aur Visa/Mastercard par rate 1% kam milta hai. Service fee bilkul 0% hai!`
-      : `USDT rates automatically adjust by order size: from ₹${lowRate}/USDT under ₹10,000 down to ₹${highRate}/USDT for ₹2,00,000+ via UPI (and 1% lower on Visa/Mastercard), with 0% service fee!`;
+      ? `UPI rate ₹${lowRate}/USDT (₹1k–₹10k) se ₹${highRate}/USDT (₹2L+) hai, aur Card par 1% kam.`
+      : `UPI rates range from ₹${lowRate}/USDT (₹1k–₹10k) to ₹${highRate}/USDT (₹2L+), and 1% lower on Card.`;
   }
 
   if (/\b(cancel|stop|refund)\b/i.test(msg)) {
     return hinglish
-      ? `Aap apna order "Orders" drawer ya payment screen ke neeche "Cancel Transaction" button se cancel kar sakte hain (payment slip upload karne ke baad bhi cancel option available hai jab tak order complete na ho).`
-      : `You can cancel any active order before completion using the "Cancel Transaction" button inside your Order Room (available both before and after proof upload).`;
+      ? `Order complete hone se pehle kabhi bhi "Cancel Transaction" button se cancel kar sakte hain.`
+      : `You can cancel anytime before completion using "Cancel Transaction" inside your order.`;
   }
 
   if (/\b(appeal|timer|30|escrow|safe|trust|verify)\b/i.test(msg)) {
     return hinglish
-      ? `Payment slip upload karne ke baad 30-minute ka verification countdown chalta hai. Agar 30 min me crypto release na ho toh "File Appeal to Escrow Desk" khud unlock ho jata hai aur Escrow Officer turant review karta hai.`
-      : `After uploading your payment slip, a 30-minute timer starts. If crypto has not arrived after 30 minutes, "File Appeal to Escrow Desk" unlocks automatically for priority Escrow Officer review.`;
+      ? `Proof upload ke 30 minute baad agar release na ho toh "File Appeal" unlock ho jata hai.`
+      : `If not released within 30 minutes of proof upload, "File Appeal" unlocks automatically.`;
   }
 
   if (/\b(login|sign|google|account|email)\b/i.test(msg)) {
     return hinglish
-      ? `Security aur fake emails rokne ke liye SwitchCrypto par sirf verified Google Sign-In ("Continue with Google") chalta hai. Login karne ke baad aap instant order aur live chat kar sakte hain.`
-      : `To prevent fake emails and secure your orders, please sign in using "Continue with Google" before starting an exchange.`;
+      ? `Sirf verified "Continue with Google" login se order hota hai.`
+      : `Sign in with "Continue with Google" to place an order.`;
   }
 
   if (/\b(how|buy|sell|swap|kaise|start|payment|pay|karu|qr|utr)\b/i.test(msg)) {
     return hinglish
-      ? `Order aur payment karne ke liye widget me Currency & Crypto chunein (jaise INR → USDT), network select karein (BEP-20 / TRC-20), payment method chunein, Google se sign in karein, wallet address daalein, dikhe QR/UPI (${
+      ? `Amount & network chunein, Google se login karein, wallet address daalein, dikhe UPI (${
           ctx.settings.upiId || 'switchp2p@ptyes'
-        }) ya Card/Bank par pay karein aur receipt + UTR upload kar dein!`
-      : `Select your currency and crypto in the widget (e.g. INR → USDT), choose a network (BEP-20 / TRC-20), pick your payment method, sign in with Google, enter your wallet address, pay using the displayed QR/UPI or Card/Bank details, and upload your receipt!`;
+        }) ya Card/Bank par pay karke receipt upload kar dein.`
+      : `Select amount & network, sign in with Google, enter your wallet address, pay using the shown QR/UPI or Card/Bank, and upload your receipt.`;
   }
 
-  const refTag = ctx.ticketId ? ` (Ticket ${ctx.ticketId})` : '';
   return pickUniqueReply(
     hinglish
       ? [
           isFirstReply
-            ? `Dhanyavaad${refTag}! Aapka message hamari Support Team ko pahunch gaya hai. Aap UPI/Card rates, BEP-20/TRC-20 fees, split payment, timing ya Escrow appeal ke baare me pooch sakte hain.`
-            : `Ji, aapka message mil gaya hai — please apna exact sawal thoda clear likhein taaki main turant sahi jawab de sakun.`,
+            ? `Message mil gaya hai — apna exact sawal bataiye kya madad karun?`
+            : `Thoda clear likhein kya puchna hai?`,
         ]
       : [
           isFirstReply
-            ? `Thank you for contacting SwitchCrypto Support${refTag}! Our team has received your message and will reply right here shortly. Meanwhile, feel free to ask about USDT rates, fees, timing, or Escrow.`
-            : `Got it — could you clarify your exact question so I can answer directly right away?`,
+            ? `Received your message — what specific question can I help with?`
+            : `Could you clarify your exact question?`,
         ],
     priorReplies,
-    hinglish
-      ? `Ji bataiye, kya sawal hai aapka?`
-      : `Could you share a little more detail on what you need?`
+    hinglish ? `Boliye kya sawal hai?` : `How can I help?`
   );
 }
 
@@ -640,19 +582,19 @@ export async function generateAiDeskReply(
   if (webhook) {
     try {
       const systemContext =
-        `You are a friendly human P2P ${
+        `You are a human P2P ${
           ctx.role === 'escrow'
-            ? 'Escrow Resolution Officer'
+            ? 'Escrow Officer'
             : ctx.role === 'seller'
-            ? 'Seller Verification Desk Agent'
-            : 'Customer Support Specialist'
+            ? 'Seller Desk Agent'
+            : 'Support Agent'
         } at SwitchCrypto. ` +
-        `Answer the customer's EXACT question directly in 1-2 short natural human sentences in their language (English, Hindi, or Hinglish). ` +
-        `Only share full order/UPI details (${
+        `Answer ONLY what the user specifically asked in 1 short sentence (max 18 words) in their exact language (English, Hindi, or Hinglish). ` +
+        `NEVER add unrequested promotions, extra fees, or 30-min escrow lectures unless asked. ` +
+        `Only include full order/UPI details (${
           ctx.settings.upiId || 'switchp2p@ptyes'
-        }) on the FIRST reply; if previous replies already exist in history, DO NOT repeat order details or earlier templates — continue naturally like a human chat! ` +
-        `NEVER say "Admin" or mention Telegram. NEVER promise crypto release without verified UTR settlement. ` +
-        `Facts: 0% service fee; BEP-20 $0.05, TRC-20 $1.00, SOL $0.01, ERC-20 $2.50; splitting across user's own accounts is allowed if total matches; verification takes ~5-10 mins (30-min timer unlocks File Appeal).`;
+        }) on the FIRST reply or if asked where to pay; on follow-ups talk naturally like a human without repeating earlier messages. ` +
+        `NEVER say "Admin" or mention Telegram.`;
 
       const res = await fetch(webhook, {
         method: 'POST',
