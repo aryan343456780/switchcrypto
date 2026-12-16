@@ -34,6 +34,10 @@ import {
 } from '../data/currencies';
 import { auth, db } from '../lib/firebase';
 import {
+  detectEscrowTopic,
+  generateAiDeskReply,
+} from '../utils/aiDeskResponder';
+import {
   formatOrderTelegramText,
   sendDirectTelegramMessage,
   sendTelegramWebhook,
@@ -54,6 +58,8 @@ const DEFAULT_SETTINGS: P2PSettings = {
   sepaBic: 'COBADEFFXXX',
   telegramEnabled: false,
   telegramWebhookUrl: '',
+  aiAutoReplyEnabled: true,
+  aiWebhookUrl: '',
   rateBelow2L: 105.65,
   rateAbove2L: 95.05,
   usdtTiers: DEFAULT_USDT_TIERS,
@@ -478,8 +484,51 @@ export function useP2PStore() {
       await updateDoc(doc(db, 'p2p_orders', orderId), {
         messages: arrayUnion(msg),
       });
+
+      if (
+        sender === 'user' &&
+        settings.aiAutoReplyEnabled !== false &&
+        text.trim() &&
+        !image
+      ) {
+        const existing = orders.find((o) => o.id === orderId);
+        const aiRole =
+          existing?.status === 'appealed' || detectEscrowTopic(text)
+            ? 'escrow'
+            : 'seller';
+        const recentHistory = (existing?.messages || []).slice(-6).map((m) => ({
+          role: m.sender,
+          text: m.text,
+        }));
+        generateAiDeskReply({
+          role: aiRole,
+          message: text,
+          order: existing,
+          settings,
+          recentHistory,
+        })
+          .then((replyText) => {
+            if (!replyText.trim()) return;
+            const replyTime = new Date().toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+            const aiMsg: ChatMessage = {
+              id: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              sender: aiRole === 'escrow' ? 'escrow' : 'admin',
+              text: replyText.trim(),
+              time: replyTime,
+            };
+            return updateDoc(doc(db, 'p2p_orders', orderId), {
+              messages: arrayUnion(aiMsg),
+            });
+          })
+          .catch(() => {
+            // non-blocking AI reply
+          });
+      }
     },
-    []
+    [orders, settings]
   );
 
   const updateEscrowControl = useCallback(
@@ -605,6 +654,39 @@ export function useP2PStore() {
           senderEmail,
           message: trimmed,
         });
+
+        if (settings.aiAutoReplyEnabled !== false) {
+          const recentHistory = (myTicket.messages || []).slice(-6).map((m) => ({
+            role: m.sender,
+            text: m.text,
+          }));
+          generateAiDeskReply({
+            role: 'help',
+            message: trimmed,
+            ticketId: myTicketId,
+            settings,
+            recentHistory,
+          })
+            .then((replyText) => {
+              if (!replyText.trim()) return;
+              const botReply: SupportMessage = {
+                id: `bot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                sender: 'bot',
+                text: replyText.trim(),
+                time: new Date().toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+              };
+              return updateDoc(doc(db, 'p2p_support', myTicketId), {
+                updatedAtMs: Date.now(),
+                messages: arrayUnion(botReply),
+              });
+            })
+            .catch(() => {
+              // non-blocking AI reply
+            });
+        }
         return;
       }
 
@@ -612,10 +694,19 @@ export function useP2PStore() {
         .toString(36)
         .slice(2, 10)
         .toUpperCase()}`;
+      const initialReplyText =
+        settings.aiAutoReplyEnabled !== false
+          ? await generateAiDeskReply({
+              role: 'help',
+              message: trimmed,
+              ticketId,
+              settings,
+            })
+          : `Thank you, ${senderName}! Support ticket ${ticketId} has been opened and assigned to our Support Desk. A specialist will reply right here shortly.`;
       const botAck: SupportMessage = {
         id: `bot-${Date.now() + 1}`,
         sender: 'bot',
-        text: `Thank you, ${senderName}! Support ticket ${ticketId} has been opened and assigned to our Support Desk. A specialist will reply right here shortly.`,
+        text: initialReplyText,
         time: now,
       };
       const ticketPayload: SupportTicket = {
@@ -646,7 +737,7 @@ export function useP2PStore() {
         message: trimmed,
       });
     },
-    [myTicketId, myTicket, notifyWebhookIfEnabled]
+    [myTicketId, myTicket, settings, notifyWebhookIfEnabled]
   );
 
   const resetSupportTicket = useCallback(() => {
